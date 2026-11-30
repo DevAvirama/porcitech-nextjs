@@ -29,6 +29,7 @@ import {
   estimateWeightWithAI,
   getLiveStreamUrl,
   getLiveStreamStatus,
+  getStreamTicket,
   capturarPesoEnVivo,
   updateStreamConfig,
   getCalibrationStatus,
@@ -95,6 +96,7 @@ export default function WeightAICard({
   // Estados del streaming en vivo
   const [isPlaying, setIsPlaying] = useState(true);
   const [streamKey, setStreamKey] = useState(0);
+  const [ticketStream, setTicketStream] = useState(null); // { solicitud, ticket } (S5)
   const [isStreamLoading, setIsStreamLoading] = useState(true);
   const [streamError, setStreamError] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -426,12 +428,40 @@ export default function WeightAICard({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [captureMode, isCapturing, selectedAnimalId]);
 
-  const liveStreamSrc = getLiveStreamUrl({
-    channel,
-    subtype,
-    pixelsPerCm: Number(pixelsPerCm) || 15.2,
-    t: streamKey,
-  });
+  // S5/A-04: el <img> MJPEG se abre con un ticket de 60 s que se pide NUEVO en cada
+  // montaje o reconexión (play, recarga, cambio de canal/subtipo); nunca se reutiliza.
+  const solicitudStream = `${streamKey}-${channel}-${subtype}`;
+  useEffect(() => {
+    if (captureMode !== "live" || !isPlaying) return;
+    let cancelado = false;
+    getStreamTicket()
+      .then((resp) => {
+        if (!cancelado && resp?.ticket) {
+          setTicketStream({ solicitud: solicitudStream, ticket: resp.ticket });
+        }
+      })
+      .catch((err) => {
+        if (cancelado) return;
+        console.error("No se pudo obtener el ticket del stream:", err);
+        setIsStreamLoading(false);
+        setStreamError(true);
+      });
+    return () => {
+      cancelado = true;
+      setTicketStream(null);
+    };
+  }, [captureMode, isPlaying, solicitudStream]);
+
+  const liveStreamSrc =
+    ticketStream && ticketStream.solicitud === solicitudStream
+      ? getLiveStreamUrl({
+          ticket: ticketStream.ticket,
+          channel,
+          subtype,
+          pixelsPerCm: Number(pixelsPerCm) || 15.2,
+          t: streamKey,
+        })
+      : undefined;
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

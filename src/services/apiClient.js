@@ -1,3 +1,5 @@
+import { limpiarCookiesDeSesion } from './auth/sesionCookie.js';
+
 /**
  * Resuelve dinámicamente la URL base de la API backend de PorciTech.
  * En el cliente, si se accede por IP de red (ej: 192.168.32.134), apunta al mismo host en el puerto 8000.
@@ -98,8 +100,7 @@ export async function apiFetch(endpoint, options = {}) {
       localStorage.removeItem('user');
       localStorage.removeItem('porcitech_token');
       localStorage.removeItem('porcitech_user');
-      document.cookie = 'token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax';
-      document.cookie = 'porcitech_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax';
+      limpiarCookiesDeSesion();
       if (window.location.pathname !== '/login') {
         // eslint-disable-next-line @next/next/no-location-assign-relative-destination
         window.location.href = '/login';
