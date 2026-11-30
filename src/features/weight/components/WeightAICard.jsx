@@ -33,7 +33,7 @@ import {
   capturarPesoEnVivo,
   updateStreamConfig,
   getCalibrationStatus,
-  calibrateWithAruco,
+  calibrarDesdeCamara,
 } from "@/services/weightService";
 import {
   puedeCalibrarCamara,
@@ -43,9 +43,12 @@ import {
 
 const DEFAULT_CAMERA_IP = "192.168.1.108";
 const DEFAULT_CAMERA_PORT = "554";
-const DEFAULT_PIXELS_PER_CM = "15.2";
 // S8/M-12: la contraseña de la cámara ya no se guarda en el navegador; se borra la heredada.
 const CLAVE_CONTRASENA_HEREDADA = "porcitech_dahua_password";
+// V4/V-03: la escala px/cm ya no se guarda ni se envía desde el navegador; se borra la heredada.
+const CLAVE_ESCALA_HEREDADA = "porcitech_dahua_ppc";
+// Lado del marcador ArUco impreso que se coloca en el piso bajo la cámara fija (cm).
+const LADO_MARCADOR_CM = 10.0;
 
 // Reproduce un sonido de confirmación sintético mediante Web Audio API al registrar el peso
 const playCaptureChime = () => {
@@ -97,7 +100,6 @@ export default function WeightAICard({
   const [cameraUser, setCameraUser] = useState("");
   const [cameraPassword, setCameraPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [pixelsPerCm, setPixelsPerCm] = useState(DEFAULT_PIXELS_PER_CM);
   const [validarBordes, setValidarBordes] = useState(false);
 
   // Selección de canal Dahua (1: Óptico, 2: Térmico) y subtipo (0: Principal 1080P, 1: Substream)
@@ -131,7 +133,6 @@ export default function WeightAICard({
   const [calibrationStatus, setCalibrationStatus] = useState(null);
   const [isCalibratingAruco, setIsCalibratingAruco] = useState(false);
   const fileInputRef = useRef(null);
-  const arucoInputRef = useRef(null);
   const streamImgRef = useRef(null);
 
   // Cargar configuración guardada de localStorage y estado de calibración ArUco + XGBoost (HU21)
@@ -140,53 +141,39 @@ export default function WeightAICard({
       const savedIp = localStorage.getItem("porcitech_dahua_ip");
       const savedPort = localStorage.getItem("porcitech_dahua_port");
       const savedUser = localStorage.getItem("porcitech_dahua_user");
-      const savedPpc = localStorage.getItem("porcitech_dahua_ppc");
       localStorage.removeItem(CLAVE_CONTRASENA_HEREDADA);
+      localStorage.removeItem(CLAVE_ESCALA_HEREDADA);
 
       if (savedIp) setCameraIp(savedIp);
       if (savedPort) setCameraPort(savedPort);
       if (savedUser) setCameraUser(savedUser);
-      if (savedPpc) setPixelsPerCm(savedPpc);
     } catch {
       // localStorage no disponible o restringido
     }
 
     getCalibrationStatus()
       .then((status) => {
-        if (status) {
-          setCalibrationStatus(status);
-          if (status.calibrado && status.pixels_per_cm_base1280) {
-            setPixelsPerCm(String(status.pixels_per_cm_base1280));
-          }
-        }
+        if (status) setCalibrationStatus(status);
       })
       .catch(() => {
         // Silencioso si el endpoint no responde aún
       });
   }, []);
 
-  const handleArucoCalibrationUpload = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file || !puedeCalibrar) return;
+  // V3/V4: el servidor toma el fotograma del stream principal de la cámara fija y mide el
+  // marcador del piso; la escala queda guardada en el servidor (no en el navegador).
+  const handleCalibrarDesdeCamara = async () => {
+    if (!puedeCalibrar) return;
     setIsCalibratingAruco(true);
     try {
-      const resp = await calibrateWithAruco(file, 10.0);
+      const resp = await calibrarDesdeCamara(LADO_MARCADOR_CM);
       toast.success(resp?.mensaje || "Calibración de cámara guardada correctamente.");
-      if (resp?.pixels_per_cm_base1280) {
-        setPixelsPerCm(String(resp.pixels_per_cm_base1280));
-        try {
-          localStorage.setItem("porcitech_dahua_ppc", String(resp.pixels_per_cm_base1280));
-        } catch {
-          // ignore
-        }
-      }
       const fresh = await getCalibrationStatus().catch(() => null);
       if (fresh) setCalibrationStatus(fresh);
     } catch (err) {
-      toast.error(err?.message || "No se detectó el patrón de calibración en la fotografía.");
+      toast.error(err?.message || "No se detectó el marcador de calibración en la imagen de la cámara.");
     } finally {
       setIsCalibratingAruco(false);
-      if (arucoInputRef.current) arucoInputRef.current.value = "";
     }
   };
 
@@ -197,7 +184,6 @@ export default function WeightAICard({
       localStorage.setItem("porcitech_dahua_ip", cameraIp);
       localStorage.setItem("porcitech_dahua_port", cameraPort);
       localStorage.setItem("porcitech_dahua_user", cameraUser);
-      localStorage.setItem("porcitech_dahua_ppc", pixelsPerCm);
     } catch {
       // Ignorar errores de almacenamiento
     }
@@ -208,7 +194,6 @@ export default function WeightAICard({
       camera_port: Number(cameraPort) || 554,
       channel,
       subtype,
-      pixels_per_cm: Number(pixelsPerCm) || 15.2,
     };
     if (cameraUser.trim()) config.camera_user = cameraUser.trim();
     if (cameraPassword) config.camera_password = cameraPassword;
@@ -356,7 +341,6 @@ export default function WeightAICard({
         id_cerdo: selectedAnimalId,
         corral_id: selectedCorralId,
         persistir: persistAI,
-        pixels_per_cm: Number(pixelsPerCm) || 15.2,
         validar_bordes: validarBordes,
         channel,
         subtype,
@@ -395,7 +379,6 @@ export default function WeightAICard({
         animalId: selectedAnimalId,
         corralId: selectedCorralId,
         persist: persistAI,
-        pixelsPerCm: Number(pixelsPerCm) || 15.2,
       });
       procesarResultadoExitoso(result);
     } catch (err) {
@@ -473,7 +456,6 @@ export default function WeightAICard({
           ticket: ticketStream.ticket,
           channel,
           subtype,
-          pixelsPerCm: Number(pixelsPerCm) || 15.2,
           t: streamKey,
         })
       : undefined;
@@ -597,20 +579,10 @@ export default function WeightAICard({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">
-                  Factor Base px/cm (Base 1280p a ~2.20m cenital)
-                </label>
-                <input
-                  type="number"
-                  step="0.1"
-                  min="1"
-                  max="100"
-                  value={pixelsPerCm}
-                  onChange={(e) => setPixelsPerCm(e.target.value)}
-                  className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-mono font-bold text-slate-900 outline-none focus:border-indigo-500"
-                />
-              </div>
+              <p className="text-[11px] text-slate-500 leading-relaxed">
+                La escala px/cm no se edita aquí: la mide el servidor con el marcador ArUco del
+                piso (botón «Calibrar desde la cámara fija» del panel derecho).
+              </p>
 
               <div className="flex items-center justify-between sm:justify-end gap-2 pt-4">
                 <button
@@ -1209,7 +1181,9 @@ export default function WeightAICard({
               <div className="flex items-center justify-between">
                 <span className="text-slate-500 font-semibold">Escala de medición:</span>
                 <span className="font-mono font-black text-slate-900">
-                  {calibrationStatus?.pixels_per_cm_base1280 || pixelsPerCm} px/cm
+                  {calibrationStatus?.pixels_per_cm_base1280
+                    ? `${calibrationStatus.pixels_per_cm_base1280} px/cm`
+                    : "—"}
                 </span>
               </div>
               <div className="flex items-center justify-between">
@@ -1220,29 +1194,25 @@ export default function WeightAICard({
                   }`}
                 >
                   {calibrationStatus?.calibrado
-                    ? "Calibrada en corral"
-                    : "Altura estándar"}
+                    ? "Calibrada con marcador"
+                    : "Sin calibrar (valor de fábrica)"}
                 </span>
               </div>
               {puedeCalibrar ? (
               <div className="pt-2">
-                <input
-                  ref={arucoInputRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={handleArucoCalibrationUpload}
-                />
                 <button
                   type="button"
                   disabled={isCalibratingAruco}
-                  onClick={() => arucoInputRef.current?.click()}
+                  onClick={handleCalibrarDesdeCamara}
                   className="w-full py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-[11px] font-bold transition-colors cursor-pointer"
                 >
                   {isCalibratingAruco
                     ? "Calibrando escala de cámara..."
-                    : "Calibrar escala con patrón (10×10 cm)"}
+                    : `Calibrar desde la cámara fija (marcador ${LADO_MARCADOR_CM}×${LADO_MARCADOR_CM} cm)`}
                 </button>
+                <p className="mt-1.5 text-[10px] text-slate-500 leading-snug">
+                  Coloca el marcador en el piso bajo la cámara; el servidor toma el fotograma del stream principal.
+                </p>
               </div>
               ) : (
                 <p className="pt-2 text-[11px] text-slate-500">
