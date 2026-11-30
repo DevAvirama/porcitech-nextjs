@@ -40,6 +40,7 @@ import {
   puedeConfigurarCamara,
   useRolSesion,
 } from "@/features/auth/permisos";
+import { etiquetaAlgoritmoPeso, etiquetaMetodoCalibracion } from "@/features/weight/visionEtiquetas";
 
 const DEFAULT_CAMERA_IP = "192.168.1.108";
 const DEFAULT_CAMERA_PORT = "554";
@@ -1072,16 +1073,26 @@ export default function WeightAICard({
             {/* Peso Confirmado */}
             <div className="bg-gradient-to-br from-emerald-50 to-teal-50 border border-emerald-200 rounded-2xl p-4 text-center">
               <span className="text-[10px] font-black uppercase tracking-widest text-emerald-800 block mb-0.5">
-                Peso Registrado
+                {aiResult.id_registro_persistido ? "Peso Registrado" : "Peso Estimado"}
               </span>
               <p className="text-4xl font-black text-slate-950 font-mono">
                 {aiResult.peso_estimado_kg?.toFixed(2)}
                 <span className="text-xl text-emerald-700 ml-1 font-sans font-bold">kg</span>
               </p>
               <p className="text-[11px] font-semibold text-emerald-700 mt-1">
-                ✓ Grabado en serie temporal registro_pesos
+                {aiResult.id_registro_persistido
+                  ? "✓ Grabado en el historial de pesajes"
+                  : "Sin guardar (solo vista previa)"}
               </p>
             </div>
+
+            {/* V7: el peso de visión no está calibrado contra báscula */}
+            {aiResult.advertencia && (
+              <div className="flex items-start gap-2 p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-semibold leading-snug">
+                <AlertTriangle size={14} className="text-amber-600 shrink-0 mt-0.5" />
+                <span>{aiResult.advertencia}</span>
+              </div>
+            )}
 
             {/* Métricas Morfométricas Detalladas */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
@@ -1122,16 +1133,10 @@ export default function WeightAICard({
             {/* Resumen de Calibración y Precisión */}
             <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10px] font-bold bg-indigo-50/70 border border-indigo-100 rounded-xl p-2.5">
               <span className="px-2 py-0.5 rounded-full bg-indigo-600 text-white uppercase tracking-wider">
-                {aiResult.algoritmo_peso === "xgboost" ? "Alta Precisión" : "Estimación Volumétrica"}
+                {etiquetaAlgoritmoPeso(aiResult.algoritmo_peso)}
               </span>
               <span className="text-indigo-900 font-mono">
-                {aiResult.metodo_calibracion === "aruco_en_vivo"
-                  ? "Escala Automática en Vivo"
-                  : aiResult.metodo_calibracion === "aruco_guardado"
-                    ? "Escala Calibrada"
-                    : aiResult.metodo_calibracion === "manual_parametro"
-                      ? "Escala Manual"
-                      : "Escala Cenital"}
+                {etiquetaMetodoCalibracion(aiResult.metodo_calibracion)}
                 {aiResult.pixels_per_cm_utilizado ? ` · ${aiResult.pixels_per_cm_utilizado} px/cm` : ""}
               </span>
               {aiResult.confianza != null && (
@@ -1173,7 +1178,9 @@ export default function WeightAICard({
                     : "bg-slate-100 text-slate-600"
                 }`}
               >
-                {calibrationStatus?.xgboost_activo ? "Alta Precisión Activa" : "Modo Estándar"}
+                {calibrationStatus?.xgboost_activo
+                  ? etiquetaAlgoritmoPeso("xgboost")
+                  : etiquetaAlgoritmoPeso("alomorfico_huxley")}
               </span>
             </div>
 
