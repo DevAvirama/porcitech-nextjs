@@ -39,11 +39,13 @@ export const BASE_URL = getApiBaseUrl();
  * Cliente HTTP centralizado para comunicación con la API backend de PorciTech (FastAPI).
  * 
  * @param {string} endpoint - Ruta relativa (e.g. '/auth/login') o URL absoluta.
- * @param {RequestInit & { body?: any }} options - Opciones de configuración de fetch.
+ * @param {RequestInit & { body?: any, redirigirEn401?: boolean }} options - Opciones de configuración de fetch.
+ *   `redirigirEn401` (por defecto `true`): ante un 401 borra la sesión y redirige a /login.
+ *   Las páginas públicas (p. ej. /trace/[id]) pasan `false` para no expulsar al visitante.
  * @returns {Promise<any>} Datos parseados de la respuesta.
  */
 export async function apiFetch(endpoint, options = {}) {
-  const { headers = {}, body, ...restOptions } = options;
+  const { headers = {}, body, redirigirEn401 = true, ...restOptions } = options;
 
   const configHeaders = { ...headers };
 
@@ -90,7 +92,7 @@ export async function apiFetch(endpoint, options = {}) {
   });
 
   // Manejo de 401 Unauthorized: limpiar credenciales y redirigir
-  if (response.status === 401) {
+  if (response.status === 401 && redirigirEn401) {
     if (typeof window !== 'undefined') {
       localStorage.removeItem('token');
       localStorage.removeItem('user');

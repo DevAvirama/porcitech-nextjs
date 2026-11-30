@@ -57,17 +57,30 @@ export default function AnimalTracePassportPage({ params }) {
       setLoading(true);
       let found = null;
 
+      // Página pública: ningún 401 debe borrar la sesión ni redirigir a /login.
+      const sinRedireccion = { redirigirEn401: false };
+      const haySesion =
+        typeof window !== "undefined" &&
+        Boolean(localStorage.getItem("token") || localStorage.getItem("porcitech_token"));
+
       try {
         try {
-          found = await getAnimalByQr(animalId);
-        } catch {
-          found = await getAnimalById(animalId);
+          found = await getAnimalByQr(animalId, sinRedireccion);
+        } catch (errQr) {
+          // La búsqueda por UUID exige sesión (S1); sin ella no se intenta.
+          if (!haySesion) throw errQr;
+          found = await getAnimalById(animalId, sinRedireccion);
         }
       } catch (err) {
         console.warn("Consulta en API no encontrada:", err?.message);
       }
 
       if (found) {
+        // Sin sesión válida el backend devuelve la ficha pública reducida (sin `id`,
+        // peso, corral ni alias) y los tratamientos no son consultables: el estado
+        // sanitario queda "reservado" en lugar de certificarse como apto.
+        const fichaCompleta = Boolean(found.id);
+
         const isSpecialTreatment =
           found.estadoSalud === "En Tratamiento" ||
           found.estado === "OBSERVACIÓN" ||
@@ -81,13 +94,15 @@ export default function AnimalTracePassportPage({ params }) {
 
         // Consultar tratamientos clínicos reales desde FastAPI para certificar biológicos
         let realTreatments = [];
-        try {
-          const tData = await getTreatments({ animal_id: found.id || animalId });
-          if (Array.isArray(tData)) {
-            realTreatments = tData;
+        if (fichaCompleta) {
+          try {
+            const tData = await getTreatments({ animal_id: found.id }, sinRedireccion);
+            if (Array.isArray(tData)) {
+              realTreatments = tData;
+            }
+          } catch (e) {
+            console.warn("Error cargando tratamientos clínicos para trazabilidad:", e);
           }
-        } catch (e) {
-          console.warn("Error cargando tratamientos clínicos para trazabilidad:", e);
         }
 
         // Evaluar periodos de retiro farmacológico vigentes desde los tratamientos reales
@@ -175,8 +190,11 @@ export default function AnimalTracePassportPage({ params }) {
             ? Math.max(1, Math.floor((new Date() - new Date(found.fecha_nacimiento)) / (1000 * 60 * 60 * 24 * 30)))
             : null,
           etapa: found.fase || found.etapa || found.estado || "Producción",
-          pesoActual: found.peso_actual_kg || found.peso || 0,
-          galpon: found.corral_codigo ? `Corral ${found.corral_codigo}` : (found.ubicacion || "Sin asignar"),
+          pesoActual: fichaCompleta ? (found.peso_actual_kg || found.peso || 0) : null,
+          galpon: fichaCompleta
+            ? (found.corral_codigo ? `Corral ${found.corral_codigo}` : (found.ubicacion || "Sin asignar"))
+            : null,
+          sanidadDisponible: fichaCompleta,
           granja: found.granja || "Granja Porcícola PorciTech - SENA",
           ubicacionGeo: found.ubicacion_geo || "Buga, Valle del Cauca - Colombia",
           registroICA: found.registro_ica || "Registro Sanitario BPP",
@@ -394,7 +412,27 @@ export default function AnimalTracePassportPage({ params }) {
 
           {/* INSIGNIA GIGANTE DE SEGURIDAD ALIMENTARIA / INOCUIDAD */}
           <div className="p-6 sm:p-8 print:p-6 border-b border-white/10 break-inside-avoid">
-            {isCarencia ? (
+            {!animal.sanidadDisponible ? (
+              /* CONSULTA PÚBLICA: sin datos sanitarios no se certifica inocuidad */
+              <div className="bg-white/5 border-2 border-slate-500/60 rounded-3xl p-6 sm:p-7 print:p-5">
+                <div className="flex flex-col sm:flex-row print:flex-row items-start sm:items-center print:items-center gap-5">
+                  <div className="w-14 h-14 rounded-2xl bg-slate-500/20 border-2 border-slate-400 flex items-center justify-center text-slate-300 shrink-0">
+                    <Info size={32} />
+                  </div>
+                  <div className="flex-1">
+                    <span className="inline-block px-3 py-0.5 rounded-full text-[11px] font-black uppercase tracking-widest bg-slate-400 text-slate-950 mb-2">
+                      Estado sanitario reservado
+                    </span>
+                    <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+                      CONSULTA PÚBLICA DE IDENTIFICACIÓN
+                    </h2>
+                    <p className="text-xs sm:text-sm text-slate-300 font-medium mt-1">
+                      Esta consulta muestra solo la identificación del ejemplar. El estado de inocuidad, los periodos de retiro y las vacunas los certifica el personal autorizado de la granja.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            ) : isCarencia ? (
               /* ALERTA: PERIODO DE CARENCIA ACTIVO */
               <div className="bg-gradient-to-r from-red-950/80 via-amber-950/40 to-red-950/80 border-2 border-red-500/80 rounded-3xl p-6 sm:p-7 print:p-5 shadow-xl shadow-red-950/40">
                 <div className="flex flex-col sm:flex-row print:flex-row items-start sm:items-center print:items-center gap-5">
@@ -491,26 +529,30 @@ export default function AnimalTracePassportPage({ params }) {
                 </span>
               </div>
 
-              <div className="bg-white/5 border border-white/10 rounded-2xl p-3.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                  Peso Actual
-                </span>
-                <p className="text-sm sm:text-base font-black text-emerald-400 mt-1">
-                  {animal.pesoActual} kg
-                </p>
-                <span className="text-[10px] text-slate-400 font-semibold">
-                  Rango óptimo
-                </span>
-              </div>
+              {animal.pesoActual !== null && (
+                <div className="bg-white/5 border border-white/10 rounded-2xl p-3.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                    Peso Actual
+                  </span>
+                  <p className="text-sm sm:text-base font-black text-emerald-400 mt-1">
+                    {animal.pesoActual} kg
+                  </p>
+                  <span className="text-[10px] text-slate-400 font-semibold">
+                    Rango óptimo
+                  </span>
+                </div>
+              )}
 
-              <div className="col-span-2 bg-white/5 border border-white/10 rounded-2xl p-3.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                  Ubicación en Granja / Corral
-                </span>
-                <p className="text-sm sm:text-base font-black text-white mt-1">
-                  {animal.galpon}
-                </p>
-              </div>
+              {animal.galpon !== null && (
+                <div className="col-span-2 bg-white/5 border border-white/10 rounded-2xl p-3.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                    Ubicación en Granja / Corral
+                  </span>
+                  <p className="text-sm sm:text-base font-black text-white mt-1">
+                    {animal.galpon}
+                  </p>
+                </div>
+              )}
 
               <div className="col-span-2 bg-white/5 border border-white/10 rounded-2xl p-3.5">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
@@ -523,7 +565,8 @@ export default function AnimalTracePassportPage({ params }) {
             </div>
           </div>
 
-          {/* SECCIÓN: INMUNIZACIONES Y VACUNAS CERTIFICADAS */}
+          {/* SECCIÓN: INMUNIZACIONES Y VACUNAS CERTIFICADAS (solo con ficha completa) */}
+          {animal.sanidadDisponible && (
           <div className="p-6 sm:p-8 print:p-6 border-b border-white/10">
             <div className="flex items-center justify-between mb-6">
               <h3 className="text-base sm:text-lg font-black text-white flex items-center gap-2">
@@ -590,6 +633,7 @@ export default function AnimalTracePassportPage({ params }) {
               </div>
             )}
           </div>
+          )}
 
           {/* VERIFICACIÓN CRIPTOGRÁFICA Y DECLARACIÓN LEGAL */}
           <div className="p-6 sm:p-8 print:p-6 bg-slate-950/60 flex flex-col sm:flex-row print:flex-row items-center justify-between gap-6 text-xs text-slate-400 break-inside-avoid">
@@ -602,7 +646,9 @@ export default function AnimalTracePassportPage({ params }) {
                 {animal.hashTrazabilidad}
               </p>
               <p className="text-[10px] text-slate-400">
-                Documento de consulta pública expedido el {animal.fechaEmision}. Válido para transporte y comercialización de porcinos en pie según resolución ICA vigente.
+                {animal.sanidadDisponible
+                  ? `Documento de consulta pública expedido el ${animal.fechaEmision}. Válido para transporte y comercialización de porcinos en pie según resolución ICA vigente.`
+                  : `Consulta pública de identificación expedida el ${animal.fechaEmision}. No certifica el estado sanitario del ejemplar.`}
               </p>
             </div>
 
