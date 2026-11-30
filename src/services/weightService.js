@@ -133,21 +133,24 @@ export async function estimateWeightWithAI({ imageFile, animalId, corralId, pers
 }
 
 /**
- * Captura un fotograma en vivo desde la cámara cenital V380 Pro (RTSP/TCP) y estima el peso.
+ * Captura un fotograma de la cámara configurada en el servidor (RTSP/TCP) y estima el peso.
  * Endpoint: POST /api/v1/pesajes/camara-rtsp (JSON)
+ *
+ * S4/A-03: la cámara la fija el servidor (DAHUA_RTSP_URL); el backend responde 422 si
+ * recibe `rtsp_url`, así que aquí se descarta aunque un llamador lo incluya.
  *
  * @param {object} payload
  * @param {string} payload.id_cerdo
  * @param {string} payload.corral_id
- * @param {string} [payload.rtsp_url]
  * @param {number} [payload.pixels_per_cm]
  * @param {boolean} [payload.validar_bordes=false]
  * @param {boolean} [payload.persistir=true]
  */
 export async function estimarPesoCamaraRTSP(payload) {
+  const { rtsp_url, ...cuerpo } = payload || {};
   return await apiFetch('/pesajes/camara-rtsp', {
     method: 'POST',
-    body: JSON.stringify(payload),
+    body: cuerpo,
   });
 }
 
