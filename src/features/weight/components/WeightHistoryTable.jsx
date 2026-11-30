@@ -8,6 +8,7 @@ import EmptyState from "@/components/ui/EmptyState";
 import { getAnimalDisplayName, UUID_REGEX } from "@/utils/formatters";
 import { getAnimalWeightHistory, deletePesaje } from "@/services/weightService";
 import { puedeAnularPesajes, useRolSesion } from "@/features/auth/permisos";
+import { notificarErrorPesaje } from "@/features/weight/erroresPesaje";
 
 export default function WeightHistoryTable({
   animals,
@@ -95,7 +96,7 @@ export default function WeightHistoryTable({
       }
     } catch (err) {
       console.error("Error al anular pesaje:", err);
-      toast.error(err.message || "No se pudo anular el pesaje.");
+      notificarErrorPesaje(err, "No se pudo anular el pesaje.");
     } finally {
       setDeletingId(null);
     }

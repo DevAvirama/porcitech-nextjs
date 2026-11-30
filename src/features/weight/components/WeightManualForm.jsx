@@ -7,6 +7,7 @@ import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import { getAnimalDisplayName, getLocalISODate, UUID_REGEX } from "@/utils/formatters";
 import { registerManualWeight } from "@/services/weightService";
+import { notificarErrorPesaje } from "@/features/weight/erroresPesaje";
 
 export default function WeightManualForm({
   animals,
@@ -77,7 +78,7 @@ export default function WeightManualForm({
       });
     } catch (err) {
       console.error("Error al registrar pesaje manual:", err);
-      toast.error(err.message || "Error al guardar el pesaje.");
+      notificarErrorPesaje(err, "Error al guardar el pesaje.");
     } finally {
       setIsSubmittingManual(false);
     }

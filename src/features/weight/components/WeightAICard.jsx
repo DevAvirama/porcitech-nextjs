@@ -41,6 +41,7 @@ import {
   useRolSesion,
 } from "@/features/auth/permisos";
 import { etiquetaAlgoritmoPeso, etiquetaMetodoCalibracion } from "@/features/weight/visionEtiquetas";
+import { notificarErrorPesaje } from "@/features/weight/erroresPesaje";
 
 const DEFAULT_CAMERA_IP = "192.168.1.108";
 const DEFAULT_CAMERA_PORT = "554";
@@ -172,7 +173,7 @@ export default function WeightAICard({
       const fresh = await getCalibrationStatus().catch(() => null);
       if (fresh) setCalibrationStatus(fresh);
     } catch (err) {
-      toast.error(err?.message || "No se detectó el marcador de calibración en la imagen de la cámara.");
+      notificarErrorPesaje(err, "No se detectó el marcador de calibración en la imagen de la cámara.");
     } finally {
       setIsCalibratingAruco(false);
     }
@@ -350,7 +351,7 @@ export default function WeightAICard({
       procesarResultadoExitoso(result);
     } catch (err) {
       console.error("Error al capturar peso en vivo:", err);
-      toast.error(err.message || "Error al capturar y persistir el peso desde Dahua.");
+      notificarErrorPesaje(err, "Error al capturar y persistir el peso desde Dahua.");
     } finally {
       setIsCapturing(false);
     }
@@ -384,8 +385,8 @@ export default function WeightAICard({
       procesarResultadoExitoso(result);
     } catch (err) {
       console.error("Error en inferencia de archivo:", err);
-      setAiResult({ detectado: false, mensaje: err.message });
-      toast.error(err.message || "Error al procesar la imagen enviada.");
+      const mensaje = notificarErrorPesaje(err, "Error al procesar la imagen enviada.");
+      setAiResult({ detectado: false, mensaje });
     } finally {
       setIsCapturing(false);
     }
