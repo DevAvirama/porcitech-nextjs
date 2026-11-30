@@ -42,6 +42,7 @@ import {
 } from "@/features/auth/permisos";
 import { etiquetaAlgoritmoPeso, etiquetaMetodoCalibracion } from "@/features/weight/visionEtiquetas";
 import { notificarErrorPesaje } from "@/features/weight/erroresPesaje";
+import { PESAJE_FOTO_HABILITADO } from "@/features/weight/configPesaje";
 
 const DEFAULT_CAMERA_IP = "192.168.1.108";
 const DEFAULT_CAMERA_PORT = "554";
@@ -87,8 +88,10 @@ export default function WeightAICard({
   const [selectedCorralId, setSelectedCorralId] = useState("");
   const [persistAI, setPersistAI] = useState(true);
 
-  // Modo de operación: 'live' (Streaming en vivo Dahua) | 'upload' (Subida de foto)
-  const [captureMode, setCaptureMode] = useState("live");
+  // Modo de operación: 'live' (Streaming en vivo Dahua) | 'upload' (Subida de foto, V11: oculto
+  // mientras PESAJE_FOTO_HABILITADO sea false)
+  const [captureModeElegido, setCaptureMode] = useState("live");
+  const captureMode = PESAJE_FOTO_HABILITADO ? captureModeElegido : "live";
 
   // Acciones restringidas por rol en la API (S3): configuración y calibración solo administrador.
   const rolSesion = useRolSesion();
@@ -648,7 +651,8 @@ export default function WeightAICard({
           </div>
         </div>
 
-        {/* Pestañas de Modo de Captura */}
+        {/* Pestañas de Modo de Captura (V11: solo si el pesaje por foto está habilitado) */}
+        {PESAJE_FOTO_HABILITADO && (
         <div className="flex items-center gap-2 p-1 bg-slate-100 rounded-2xl">
           <button
             type="button"
@@ -675,6 +679,7 @@ export default function WeightAICard({
             Subir Fotografía Local
           </button>
         </div>
+        )}
 
         {/* =================================================================== */}
         {/* REPRODUCTOR EN VIVO (DAHUA TPC-BF RTSP / TCP)                       */}
@@ -1239,7 +1244,11 @@ export default function WeightAICard({
               </div>
               <div className="flex items-start gap-2 p-2 bg-slate-50 rounded-xl">
                 <span className="font-mono font-bold text-indigo-600">2.</span>
-                <span>Observa el encuadre en el video en vivo o sube una foto cenital.</span>
+                <span>
+                  {PESAJE_FOTO_HABILITADO
+                    ? "Observa el encuadre en el video en vivo o sube una foto cenital."
+                    : "Observa el encuadre en el video en vivo de la cámara cenital."}
+                </span>
               </div>
               <div className="flex items-start gap-2 p-2 bg-slate-50 rounded-xl">
                 <span className="font-mono font-bold text-indigo-600">3.</span>
