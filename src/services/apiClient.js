@@ -111,9 +111,20 @@ export async function apiFetch(endpoint, options = {}) {
   // Manejo de errores HTTP (!res.ok)
   if (!response.ok) {
     let errorDetail = `Error ${response.status}: ${response.statusText || 'Error en la petición'}`;
+    // Identificador estable del error (`{"detail", "codigo"}` del backend, o el `type` de un
+    // error de validación como `tiempo_captura_futuro`): la UI reacciona sin analizar el texto.
+    let codigo = null;
+    let motivoRechazo = null;
 
     try {
       const errorData = await response.json();
+      if (errorData && typeof errorData === 'object') {
+        if (typeof errorData.codigo === 'string') codigo = errorData.codigo;
+        if (typeof errorData.motivo_rechazo === 'string') motivoRechazo = errorData.motivo_rechazo;
+        if (!codigo && Array.isArray(errorData.detail) && typeof errorData.detail[0]?.type === 'string') {
+          codigo = errorData.detail[0].type;
+        }
+      }
       if (errorData) {
         if (typeof errorData.detail === 'string') {
           errorDetail = errorData.detail;
@@ -141,6 +152,8 @@ export async function apiFetch(endpoint, options = {}) {
 
     const error = new Error(errorDetail);
     error.status = response.status;
+    error.codigo = codigo;
+    error.motivoRechazo = motivoRechazo;
     throw error;
   }
 

@@ -5,8 +5,16 @@ import { Scale } from "lucide-react";
 import { toast } from "sonner";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
-import { getAnimalDisplayName, getLocalISODate, UUID_REGEX } from "@/utils/formatters";
+import {
+  fechaLocalAInstanteUtc,
+  getAnimalDisplayName,
+  getLocalISODate,
+  UUID_REGEX,
+} from "@/utils/formatters";
 import { registerManualWeight } from "@/services/weightService";
+import { notificarErrorPesaje } from "@/features/weight/erroresPesaje";
+import { METODO_MANUAL } from "@/features/weight/metodoPesaje";
+import { useLimitesPesaje, validarPesoEnRango } from "@/features/weight/useLimitesPesaje";
 
 export default function WeightManualForm({
   animals,
@@ -21,11 +29,17 @@ export default function WeightManualForm({
     observaciones: "",
   });
   const [isSubmittingManual, setIsSubmittingManual] = useState(false);
+  const limites = useLimitesPesaje();
 
   const handleManualSubmit = async (e) => {
     e.preventDefault();
-    if (!manualForm.animalId || !manualForm.corralId || !manualForm.peso_kg) {
-      toast.error("Selecciona el cerdo, el corral de ubicación y el peso registrado.");
+    if (!manualForm.animalId || !manualForm.peso_kg) {
+      toast.error("Selecciona el cerdo y el peso registrado.");
+      return;
+    }
+    const errorRango = validarPesoEnRango(manualForm.peso_kg, limites);
+    if (errorRango) {
+      toast.error(errorRango);
       return;
     }
 
@@ -33,11 +47,10 @@ export default function WeightManualForm({
     try {
       const payload = {
         id_cerdo: manualForm.animalId,
-        corral_id: manualForm.corralId,
+        corral_id: manualForm.corralId || null,
         peso_kg: parseFloat(manualForm.peso_kg),
-        tiempo: manualForm.fecha
-          ? `${manualForm.fecha}T12:00:00`
-          : new Date().toISOString(),
+        // D5: UTC con `Z` (antes `YYYY-MM-DDT12:00:00` sin zona).
+        tiempo: fechaLocalAInstanteUtc(manualForm.fecha),
         observaciones: manualForm.observaciones || null,
       };
 
@@ -45,7 +58,9 @@ export default function WeightManualForm({
       toast.success("Pesaje de báscula guardado correctamente.");
 
       const chosen = animals.find((a) => a.id === manualForm.animalId);
-      const corralObj = corrales.find((c) => c.id === manualForm.corralId);
+      const corralObj = corrales.find(
+        (c) => c.id === (manualForm.corralId || chosen?.corral_id),
+      );
       const validArete =
         chosen?.codigo_arete && !UUID_REGEX.test(chosen.codigo_arete)
           ? chosen.codigo_arete
@@ -58,7 +73,7 @@ export default function WeightManualForm({
         animalAlias: chosen?.nombre_alias,
         corralCodigo: corralObj?.codigo || "N/A",
         peso: parseFloat(manualForm.peso_kg),
-        metodo: "manual_bascula",
+        metodo: METODO_MANUAL,
         confianza: 1.0,
         fecha: payload.tiempo,
       };
@@ -77,7 +92,7 @@ export default function WeightManualForm({
       });
     } catch (err) {
       console.error("Error al registrar pesaje manual:", err);
-      toast.error(err.message || "Error al guardar el pesaje.");
+      notificarErrorPesaje(err, "Error al guardar el pesaje.");
     } finally {
       setIsSubmittingManual(false);
     }
@@ -117,7 +132,7 @@ export default function WeightManualForm({
                 setManualForm((prev) => ({
                   ...prev,
                   animalId: id,
-                  corralId: found?.corral_id || prev.corralId,
+                  corralId: found?.corral_id || "",
                 }));
               }}
               required
@@ -142,18 +157,17 @@ export default function WeightManualForm({
 
           <div>
             <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-              Corral de Ubicación *
+              Corral de Ubicación
             </label>
             <select
               value={manualForm.corralId}
               onChange={(e) =>
                 setManualForm((prev) => ({ ...prev, corralId: e.target.value }))
               }
-              required
               disabled={isSubmittingManual}
               className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 outline-none focus:border-emerald-500 cursor-pointer"
             >
-              <option value="">-- Seleccionar corral --</option>
+              <option value="">-- Corral actual del animal --</option>
               {corrales.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.codigo} ({c.fase})
@@ -171,7 +185,8 @@ export default function WeightManualForm({
             <input
               type="number"
               step="0.01"
-              min="0.5"
+              min={limites.peso_min_kg}
+              max={limites.peso_max_kg}
               required
               placeholder="Ej: 82.50"
               value={manualForm.peso_kg}

@@ -2,11 +2,12 @@ import { NextResponse } from 'next/server';
 import { COOKIE_SESION } from './services/auth/sesionCookie.js';
 
 /**
- * Middleware de Next.js para interceptar peticiones del lado del servidor.
+ * Proxy de Next.js 16 (antes `middleware.js`, renombrado por la convención de Next 16; M-17)
+ * para interceptar peticiones del lado del servidor.
  * Protege estrictamente todas las rutas de /dashboard frente a accesos no autenticados,
  * redirigiendo inmediatamente a /login antes de emitir cualquier contenido HTML.
  */
-export function middleware(request) {
+export function proxy(request) {
   const { pathname } = request.nextUrl;
 
   // Interceptar todas las rutas de /dashboard y sus subrutas

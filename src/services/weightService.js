@@ -18,22 +18,53 @@ export async function getStreamTicket() {
 }
 
 /**
+ * V4 (V-03/A-05): la escala px/cm la decide el servidor (calibración ArUco de la cámara
+ * fija). La web nunca envía `pixels_per_cm`: así dos navegadores dan el mismo peso para el
+ * mismo fotograma y `VISION_REQUIERE_ESCALA_MEDIDA` puede encenderse (Ola 5).
+ */
+function sinEscalaManual(payload) {
+  const { pixels_per_cm, ...resto } = payload || {};
+  return resto;
+}
+
+/**
+ * D7: `corral_id` es opcional en los pesajes; el servidor usa el corral del animal.
+ * Un valor vacío no se envía (un "" no es un UUID válido y daría 422).
+ */
+function sinCorralVacio(payload) {
+  const { corral_id, ...resto } = payload || {};
+  return corral_id ? { ...resto, corral_id } : resto;
+}
+
+/** Mismos valores por defecto que `app/core/limites_pesaje.py` del backend. */
+export const LIMITES_PESAJE_POR_DEFECTO = Object.freeze({ peso_min_kg: 0.5, peso_max_kg: 500 });
+
+/**
+ * Límites de validación de los pesajes que aplica el servidor (D7).
+ * Endpoint: GET /api/v1/pesajes/limites
+ *
+ * @returns {Promise<{ peso_min_kg: number, peso_max_kg: number,
+ *   margen_futuro_captura_min: number, zona_horaria_granja: string }>}
+ */
+export async function getLimitesPesaje() {
+  return await apiFetch('/pesajes/limites');
+}
+
+/**
  * Retorna la URL directa del flujo de video en vivo MJPEG para elementos <img /> o canvas.
  *
  * @param {object} options
  * @param {string} options.ticket - Ticket fresco de `getStreamTicket()` (obligatorio)
  * @param {number} [options.channel=1] - 1: Óptico, 2: Térmico
  * @param {number} [options.subtype=0] - 0: Principal 1080P, 1: Substream
- * @param {number|string} [options.pixelsPerCm] - Calibración métrica px/cm
  * @param {number} [options.t] - Timestamp para evitar caché
  */
-export function getLiveStreamUrl({ ticket, channel = 1, subtype = 0, pixelsPerCm = null, t = Date.now() } = {}) {
+export function getLiveStreamUrl({ ticket, channel = 1, subtype = 0, t = Date.now() } = {}) {
   const baseUrl = getApiBaseUrl().replace(/\/+$/, '');
   const params = new URLSearchParams();
   params.set('ticket', String(ticket));
   params.set('channel', String(channel));
   params.set('subtype', String(subtype));
-  if (pixelsPerCm && Number(pixelsPerCm) > 0) params.set('pixels_per_cm', String(pixelsPerCm));
   params.set('_t', String(t));
   return `${baseUrl}/pesajes/stream/live?${params.toString()}`;
 }
@@ -53,7 +84,7 @@ export async function getLiveStreamStatus() {
 export async function updateStreamConfig(config) {
   return await apiFetch('/pesajes/stream/config', {
     method: 'POST',
-    body: config,
+    body: sinEscalaManual(config),
   });
 }
 
@@ -64,9 +95,8 @@ export async function updateStreamConfig(config) {
  *
  * @param {object} payload
  * @param {string} payload.id_cerdo
- * @param {string} payload.corral_id
+ * @param {string} [payload.corral_id] - Opcional (D7): por omisión el corral del animal.
  * @param {boolean} [payload.persistir=true]
- * @param {number} [payload.pixels_per_cm]
  * @param {boolean} [payload.validar_bordes=false]
  * @param {number} [payload.channel=1]
  * @param {number} [payload.subtype=0]
@@ -75,12 +105,9 @@ export async function capturarPesoEnVivo(payload) {
   if (!payload.id_cerdo) {
     throw new Error('Debes seleccionar el cerdo para asociar el pesaje.');
   }
-  if (!payload.corral_id) {
-    throw new Error('Debes seleccionar el corral de procedencia.');
-  }
   return await apiFetch('/pesajes/capturar-en-vivo', {
     method: 'POST',
-    body: payload,
+    body: sinCorralVacio(sinEscalaManual(payload)),
   });
 }
 
@@ -91,7 +118,7 @@ export async function capturarPesoEnVivo(payload) {
  * @param {object} params
  * @param {File | Blob} params.imageFile - Archivo binario de imagen (JPEG/PNG).
  * @param {string} params.animalId - UUID del cerdo seleccionado.
- * @param {string} params.corralId - UUID del corral donde se ubica el animal.
+ * @param {string} [params.corralId] - Opcional (D7): por omisión el corral del animal.
  * @param {boolean} [params.persist=true] - Si es true, persiste el pesaje en TimescaleDB y actualiza animales.
  * @returns {Promise<{
  *   detectado: boolean,
@@ -101,30 +128,24 @@ export async function capturarPesoEnVivo(payload) {
  *   area_cm2?: number,
  *   largo_cm?: number,
  *   ancho_cm?: number,
- *   bbox?: { x_min: number, y_min: number, x_max: number, y_max: number },
+ *   bbox?: { x1: number, y1: number, x2: number, y2: number },
  *   id_registro_persistido?: string,
  *   tiempo_registro?: string
  * }>}
  */
-export async function estimateWeightWithAI({ imageFile, animalId, corralId, persist = true, pixelsPerCm = null }) {
+export async function estimateWeightWithAI({ imageFile, animalId, corralId, persist = true }) {
   if (!imageFile) {
     throw new Error('Se requiere un archivo de imagen para la estimación biométrica.');
   }
   if (!animalId) {
     throw new Error('Debes seleccionar el cerdo para asociar el pesaje.');
   }
-  if (!corralId) {
-    throw new Error('Debes seleccionar el corral de procedencia del ejemplar.');
-  }
 
   const formData = new FormData();
   formData.append('file', imageFile);
   formData.append('id_cerdo', animalId);
-  formData.append('corral_id', corralId);
+  if (corralId) formData.append('corral_id', corralId);
   formData.append('persistir', String(persist));
-  if (pixelsPerCm && Number(pixelsPerCm) > 0) {
-    formData.append('pixels_per_cm', String(pixelsPerCm));
-  }
 
   return await apiFetch('/pesajes/vision', {
     method: 'POST',
@@ -141,8 +162,7 @@ export async function estimateWeightWithAI({ imageFile, animalId, corralId, pers
  *
  * @param {object} payload
  * @param {string} payload.id_cerdo
- * @param {string} payload.corral_id
- * @param {number} [payload.pixels_per_cm]
+ * @param {string} [payload.corral_id] - Opcional (D7).
  * @param {boolean} [payload.validar_bordes=false]
  * @param {boolean} [payload.persistir=true]
  */
@@ -150,7 +170,7 @@ export async function estimarPesoCamaraRTSP(payload) {
   const { rtsp_url, ...cuerpo } = payload || {};
   return await apiFetch('/pesajes/camara-rtsp', {
     method: 'POST',
-    body: cuerpo,
+    body: sinCorralVacio(sinEscalaManual(cuerpo)),
   });
 }
 
@@ -200,7 +220,7 @@ export async function getCorralGMD(corralId, limite = 30, options = {}) {
  *   corral_id?: string,
  *   peso_kg: number,
  *   tiempo: string,
- *   metodo?: 'ia_vision' | 'manual_bascula',
+ *   metodo?: 'vision_ai' | 'manual' | 'ia_vision',  // ia_vision: heredado hasta la Ola 5 (D6)
  *   confianza?: number,
  *   observaciones?: string
  * }>>}
@@ -216,7 +236,7 @@ export async function getAnimalWeightHistory(animalId) {
  *
  * @param {object} data
  * @param {string} data.id_cerdo - UUID del cerdo.
- * @param {string} [data.corral_id] - UUID del corral.
+ * @param {string} [data.corral_id] - UUID del corral (opcional, D7: por omisión el del animal).
  * @param {number} data.peso_kg - Peso registrado en báscula.
  * @param {string} [data.tiempo] - Marca temporal en formato ISO8601.
  * @param {string} [data.observaciones] - Comentarios zootécnicos adicionales.
@@ -254,16 +274,21 @@ export async function getCalibrationStatus() {
 }
 
 /**
- * Calibra la escala métrica cm/px a partir de una foto con marcador ArUco (HU21).
- * Endpoint: POST /api/v1/pesajes/calibrar-aruco
+ * Calibra la escala px/cm de la cámara fija con el marcador ArUco en el piso (HU21, V3/V4).
+ * El servidor toma el fotograma del stream principal (`desde_camara=true`): no se sube foto,
+ * así la escala corresponde exactamente a la resolución con que se pesa. Solo administrador.
+ * Endpoint: POST /api/v1/pesajes/calibrar-aruco (multipart/form-data)
+ *
+ * @param {number} [tamanoMarcadorCm=10] - Lado del marcador en cm, rango (1, 100].
  */
-export async function calibrateWithAruco(imageFile, tamanoMarcadorCm = 10.0) {
-  if (!imageFile) {
-    throw new Error('Se requiere una fotografía con el patrón de calibración visible.');
+export async function calibrarDesdeCamara(tamanoMarcadorCm = 10.0) {
+  const lado = Number(tamanoMarcadorCm);
+  if (!(lado > 1 && lado <= 100)) {
+    throw new Error('El lado del marcador debe estar entre 1 y 100 cm.');
   }
   const formData = new FormData();
-  formData.append('file', imageFile);
-  formData.append('tamano_marcador_cm', String(tamanoMarcadorCm || 10.0));
+  formData.append('desde_camara', 'true');
+  formData.append('tamano_marcador_cm', String(lado));
   return await apiFetch('/pesajes/calibrar-aruco', {
     method: 'POST',
     body: formData,
@@ -274,6 +299,7 @@ const weightService = {
   getLiveStreamUrl,
   getLiveStreamStatus,
   getStreamTicket,
+  getLimitesPesaje,
   updateStreamConfig,
   capturarPesoEnVivo,
   estimateWeightWithAI,
@@ -283,7 +309,7 @@ const weightService = {
   getAnimalWeightHistory,
   registerManualWeight,
   getCalibrationStatus,
-  calibrateWithAruco,
+  calibrarDesdeCamara,
 };
 
 export default weightService;

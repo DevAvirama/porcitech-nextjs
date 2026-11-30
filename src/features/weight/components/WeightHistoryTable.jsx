@@ -5,9 +5,11 @@ import { History, Scale, Sparkles, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import Card from "@/components/ui/Card";
 import EmptyState from "@/components/ui/EmptyState";
-import { getAnimalDisplayName, UUID_REGEX } from "@/utils/formatters";
+import { formatWeight, getAnimalDisplayName, tienePeso, UUID_REGEX } from "@/utils/formatters";
 import { getAnimalWeightHistory, deletePesaje } from "@/services/weightService";
 import { puedeAnularPesajes, useRolSesion } from "@/features/auth/permisos";
+import { notificarErrorPesaje } from "@/features/weight/erroresPesaje";
+import { esMetodoIA } from "@/features/weight/metodoPesaje";
 
 export default function WeightHistoryTable({
   animals,
@@ -53,7 +55,7 @@ export default function WeightHistoryTable({
         animalAlias: reg.cerdo_alias || chosen?.nombre_alias,
         corralCodigo: reg.corral_codigo || "N/A",
         peso: reg.peso_kg,
-        metodo: reg.metodo === "vision_ai" ? "ia_vision" : reg.metodo,
+        metodo: reg.metodo,
         confianza: reg.confianza_ia,
         fecha: reg.tiempo || reg.created_at,
       }));
@@ -86,16 +88,16 @@ export default function WeightHistoryTable({
       if (onPesajeDeleted) onPesajeDeleted(targetId, false);
       toast.success(
         res?.mensaje ||
-          `Pesaje anulado. Peso actual recalculado: ${Number(
-            res?.peso_actual_kg ?? 0,
-          ).toFixed(2)} kg`,
+          (tienePeso(res?.peso_actual_kg)
+            ? `Pesaje anulado. Peso actual recalculado: ${formatWeight(res.peso_actual_kg)}`
+            : "Pesaje anulado. El animal queda sin pesajes registrados."),
       );
       if (historyAnimalId) {
         await fetchAnimalHistory(historyAnimalId);
       }
     } catch (err) {
       console.error("Error al anular pesaje:", err);
-      toast.error(err.message || "No se pudo anular el pesaje.");
+      notificarErrorPesaje(err, "No se pudo anular el pesaje.");
     } finally {
       setDeletingId(null);
     }
@@ -124,7 +126,7 @@ export default function WeightHistoryTable({
             <option value="">-- Ver tomas de la sesión --</option>
             {animals.map((a) => (
               <option key={a.id} value={a.id}>
-                {getAnimalDisplayName(a)} ({a.peso_actual_kg || 0} kg)
+                {getAnimalDisplayName(a)} ({formatWeight(a.peso_actual_kg, 1)})
               </option>
             ))}
           </select>
@@ -179,7 +181,7 @@ export default function WeightHistoryTable({
                     {log.corralCodigo}
                   </td>
                   <td className="py-3 px-3">
-                    {log.metodo === "ia_vision" ? (
+                    {esMetodoIA(log.metodo) ? (
                       <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-indigo-50 text-indigo-700 border border-indigo-200 uppercase">
                         <Sparkles size={11} /> Visión IA
                       </span>

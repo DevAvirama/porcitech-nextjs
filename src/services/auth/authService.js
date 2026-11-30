@@ -32,7 +32,7 @@ export async function login(emailOrCredentials, maybePassword) {
       localStorage.setItem('token', response.access_token);
       localStorage.setItem('porcitech_token', response.access_token);
 
-      // Indicador de sesión sin secreto para el middleware de /dashboard (el JWT ya no va en cookies).
+      // Indicador de sesión sin secreto para el proxy de /dashboard (el JWT ya no va en cookies).
       marcarSesionEnCookie();
     }
     if (response?.usuario) {
@@ -83,7 +83,7 @@ export function logout() {
     localStorage.removeItem('sigep_token');
     localStorage.removeItem('sigep_user');
 
-    // Limpiar el indicador de sesión del middleware (y las cookies heredadas con JWT)
+    // Limpiar el indicador de sesión del proxy (y las cookies heredadas con JWT)
     limpiarCookiesDeSesion();
 
     // Redirigir inmediatamente a /login

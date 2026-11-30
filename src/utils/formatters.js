@@ -34,9 +34,21 @@ export function getAnimalDisplayName(animal) {
   return "Ejemplar sin nombre";
 }
 
-export function formatWeight(kg) {
-  if (kg === undefined || kg === null) return "0.00 kg";
-  return `${Number(kg).toFixed(2)} kg`;
+/**
+ * D4 (Ola 2): `peso_actual_kg` es `null` cuando el animal no tiene pesajes (o se anuló el
+ * único). Nunca mostrarlo como "0 kg": un cero parece una medición real.
+ */
+export const SIN_PESAJE = "Sin pesaje";
+
+export function tienePeso(kg) {
+  if (kg === undefined || kg === null || kg === "") return false;
+  const n = Number(kg);
+  return Number.isFinite(n) && n > 0;
+}
+
+export function formatWeight(kg, decimales = 2) {
+  if (!tienePeso(kg)) return SIN_PESAJE;
+  return `${Number(kg).toFixed(decimales)} kg`;
 }
 
 export function formatDate(dateString) {
@@ -72,6 +84,19 @@ export function formatDateTime(dateString) {
 /**
  * Retorna fecha YYYY-MM-DD en calendario local (evita desfase UTC después de las 19:00 COT).
  */
+/**
+ * D5 (M-05): convierte la fecha elegida en un <input type="date"> (YYYY-MM-DD, día local)
+ * en un instante UTC con `Z` para la API. Hoy → la hora actual; otro día → mediodía local
+ * de ese día (lejos de la medianoche, así nunca cae en el día vecino al agregarse por día).
+ */
+export function fechaLocalAInstanteUtc(fechaYmd, ahora = new Date()) {
+  if (!fechaYmd || fechaYmd === getLocalISODate(ahora)) return ahora.toISOString();
+  const [y, m, d] = String(fechaYmd).split("-").map(Number);
+  const mediodiaLocal = new Date(y, (m || 1) - 1, d || 1, 12, 0, 0, 0);
+  if (isNaN(mediodiaLocal.getTime())) return ahora.toISOString();
+  return mediodiaLocal.toISOString();
+}
+
 export function getLocalISODate(date = new Date()) {
   const d = date instanceof Date ? date : new Date(date);
   if (isNaN(d.getTime())) return "";

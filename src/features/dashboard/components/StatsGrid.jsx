@@ -3,7 +3,7 @@
 import React from "react";
 import { Scale, TrendingUp, ShieldCheck, ShieldAlert, Layers } from "lucide-react";
 import Card from "../../../components/ui/Card.jsx";
-import { formatCount } from "../../../utils/formatters.js";
+import { formatCount, tienePeso } from "../../../utils/formatters.js";
 
 function StatsGrid({ kpis, isLoading = false }) {
   if (isLoading) {
@@ -31,7 +31,9 @@ function StatsGrid({ kpis, isLoading = false }) {
   const totalAnimales = Number(kpis?.total_animales ?? 0);
   const corralesActivos = Number(kpis?.total_corrales_activos ?? 0);
   const tasaOcupacion = Number(kpis?.tasa_ocupacion_porcentaje ?? 0);
-  const pesoPromedio = Number(kpis?.peso_promedio_granja_kg ?? 0);
+  // El backend devuelve 0 cuando ningún animal tiene peso: eso es "sin datos", no 0 kg.
+  const hayPesoPromedio = tienePeso(kpis?.peso_promedio_granja_kg);
+  const pesoPromedio = hayPesoPromedio ? Number(kpis.peso_promedio_granja_kg) : 0;
   const rawGmd = kpis?.gmd_promedio_kg;
   const hasGmdData = rawGmd !== undefined && rawGmd !== null && Number(rawGmd) > 0;
   const gmdPromedio = hasGmdData ? Number(rawGmd) : 0;
@@ -142,8 +144,14 @@ function StatsGrid({ kpis, isLoading = false }) {
         </div>
         <div className="mt-3 flex items-end justify-between gap-4">
           <p className="text-3xl font-black text-slate-950">
-            {pesoPromedio.toFixed(1)}
-            <span className="text-sm font-bold text-slate-500 ml-1">kg</span>
+            {hayPesoPromedio ? (
+              <>
+                {pesoPromedio.toFixed(1)}
+                <span className="text-sm font-bold text-slate-500 ml-1">kg</span>
+              </>
+            ) : (
+              <span className="text-xl text-slate-400">Sin pesajes</span>
+            )}
           </p>
           <span className="rounded-full bg-blue-100 px-2.5 py-1 text-xs font-semibold text-blue-700">
             Granja

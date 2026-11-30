@@ -1,8 +1,8 @@
 /**
- * Indicador de sesión para el middleware de Next.js (S5/A-04).
+ * Indicador de sesión para el proxy de Next.js (src/proxy.js) (S5/A-04).
  *
  * El JWT ya NO se guarda en cookies: vive solo en localStorage y viaja por
- * `Authorization: Bearer`. El middleware de /dashboard solo necesita saber si hay
+ * `Authorization: Bearer`. El proxy de /dashboard solo necesita saber si hay
  * una sesión iniciada en este navegador, así que basta una cookie sin secreto.
  * La autorización real la hace el backend en cada petición.
  */
