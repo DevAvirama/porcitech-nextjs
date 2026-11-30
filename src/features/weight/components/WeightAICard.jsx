@@ -273,9 +273,8 @@ export default function WeightAICard({
   const handleAnimalChange = (animalId) => {
     setSelectedAnimalId(animalId);
     const chosen = animals.find((a) => a.id === animalId);
-    if (chosen && chosen.corral_id) {
-      setSelectedCorralId(chosen.corral_id);
-    }
+    // D7: el corral es opcional; por omisión el servidor usa el del animal.
+    setSelectedCorralId(chosen?.corral_id || "");
   };
 
   const handleFileChange = (e) => {
@@ -298,7 +297,7 @@ export default function WeightAICard({
       );
 
       const chosen = animals.find((a) => a.id === selectedAnimalId);
-      const corralObj = corrales.find((c) => c.id === selectedCorralId);
+      const corralObj = corrales.find((c) => c.id === (selectedCorralId || chosen?.corral_id));
       const validArete =
         chosen?.codigo_arete && !UUID_REGEX.test(chosen.codigo_arete)
           ? chosen.codigo_arete
@@ -335,17 +334,13 @@ export default function WeightAICard({
       toast.error("Por favor selecciona el cerdo que está en encuadre.");
       return;
     }
-    if (!selectedCorralId) {
-      toast.error("Por favor selecciona el corral de procedencia.");
-      return;
-    }
 
     setIsCapturing(true);
 
     try {
       const result = await capturarPesoEnVivo({
         id_cerdo: selectedAnimalId,
-        corral_id: selectedCorralId,
+        corral_id: selectedCorralId || null,
         persistir: persistAI,
         validar_bordes: validarBordes,
         channel,
@@ -367,10 +362,6 @@ export default function WeightAICard({
       toast.error("Selecciona el cerdo a evaluar.");
       return;
     }
-    if (!selectedCorralId) {
-      toast.error("Selecciona el corral de procedencia.");
-      return;
-    }
     if (!imageFile) {
       toast.error("Adjunta o toma una foto dorsal del porcino.");
       return;
@@ -383,7 +374,7 @@ export default function WeightAICard({
       const result = await estimateWeightWithAI({
         imageFile,
         animalId: selectedAnimalId,
-        corralId: selectedCorralId,
+        corralId: selectedCorralId || null,
         persist: persistAI,
       });
       procesarResultadoExitoso(result);
@@ -634,7 +625,7 @@ export default function WeightAICard({
 
           <div>
             <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-              2. Corral de Procedencia *
+              2. Corral de Procedencia
             </label>
             <select
               value={selectedCorralId}
@@ -642,7 +633,7 @@ export default function WeightAICard({
               disabled={isCapturing || isLoadingMasterData}
               className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 outline-none focus:border-indigo-500 cursor-pointer"
             >
-              <option value="">-- Elige el corral --</option>
+              <option value="">-- Corral actual del animal --</option>
               {corrales.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.codigo} ({c.fase})
@@ -885,7 +876,7 @@ export default function WeightAICard({
                 id="btn-capturar-peso-en-vivo"
                 onClick={handleCaptureLiveWeight}
                 isLoading={isCapturing}
-                disabled={isCapturing || !selectedAnimalId || !selectedCorralId}
+                disabled={isCapturing || !selectedAnimalId}
                 className="w-full py-4 rounded-2xl font-black text-sm sm:text-base shadow-xl shadow-emerald-600/20 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] transition-all cursor-pointer flex items-center justify-center gap-3"
               >
                 {isCapturing ? (
@@ -966,7 +957,7 @@ export default function WeightAICard({
               tone="primary"
               onClick={handleRunAiEstimationFile}
               isLoading={isCapturing}
-              disabled={isCapturing || !imageFile || !selectedAnimalId || !selectedCorralId}
+              disabled={isCapturing || !imageFile || !selectedAnimalId}
               className="w-full py-4 rounded-2xl font-black text-sm shadow-xl shadow-indigo-600/20 bg-indigo-600 hover:bg-indigo-700 cursor-pointer"
             >
               {isCapturing ? "Calculando peso del ejemplar..." : "Calcular Peso de Fotografía"}

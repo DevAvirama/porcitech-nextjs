@@ -28,6 +28,29 @@ function sinEscalaManual(payload) {
 }
 
 /**
+ * D7: `corral_id` es opcional en los pesajes; el servidor usa el corral del animal.
+ * Un valor vacío no se envía (un "" no es un UUID válido y daría 422).
+ */
+function sinCorralVacio(payload) {
+  const { corral_id, ...resto } = payload || {};
+  return corral_id ? { ...resto, corral_id } : resto;
+}
+
+/** Mismos valores por defecto que `app/core/limites_pesaje.py` del backend. */
+export const LIMITES_PESAJE_POR_DEFECTO = Object.freeze({ peso_min_kg: 0.5, peso_max_kg: 500 });
+
+/**
+ * Límites de validación de los pesajes que aplica el servidor (D7).
+ * Endpoint: GET /api/v1/pesajes/limites
+ *
+ * @returns {Promise<{ peso_min_kg: number, peso_max_kg: number,
+ *   margen_futuro_captura_min: number, zona_horaria_granja: string }>}
+ */
+export async function getLimitesPesaje() {
+  return await apiFetch('/pesajes/limites');
+}
+
+/**
  * Retorna la URL directa del flujo de video en vivo MJPEG para elementos <img /> o canvas.
  *
  * @param {object} options
@@ -72,7 +95,7 @@ export async function updateStreamConfig(config) {
  *
  * @param {object} payload
  * @param {string} payload.id_cerdo
- * @param {string} payload.corral_id
+ * @param {string} [payload.corral_id] - Opcional (D7): por omisión el corral del animal.
  * @param {boolean} [payload.persistir=true]
  * @param {boolean} [payload.validar_bordes=false]
  * @param {number} [payload.channel=1]
@@ -82,12 +105,9 @@ export async function capturarPesoEnVivo(payload) {
   if (!payload.id_cerdo) {
     throw new Error('Debes seleccionar el cerdo para asociar el pesaje.');
   }
-  if (!payload.corral_id) {
-    throw new Error('Debes seleccionar el corral de procedencia.');
-  }
   return await apiFetch('/pesajes/capturar-en-vivo', {
     method: 'POST',
-    body: sinEscalaManual(payload),
+    body: sinCorralVacio(sinEscalaManual(payload)),
   });
 }
 
@@ -98,7 +118,7 @@ export async function capturarPesoEnVivo(payload) {
  * @param {object} params
  * @param {File | Blob} params.imageFile - Archivo binario de imagen (JPEG/PNG).
  * @param {string} params.animalId - UUID del cerdo seleccionado.
- * @param {string} params.corralId - UUID del corral donde se ubica el animal.
+ * @param {string} [params.corralId] - Opcional (D7): por omisión el corral del animal.
  * @param {boolean} [params.persist=true] - Si es true, persiste el pesaje en TimescaleDB y actualiza animales.
  * @returns {Promise<{
  *   detectado: boolean,
@@ -120,14 +140,11 @@ export async function estimateWeightWithAI({ imageFile, animalId, corralId, pers
   if (!animalId) {
     throw new Error('Debes seleccionar el cerdo para asociar el pesaje.');
   }
-  if (!corralId) {
-    throw new Error('Debes seleccionar el corral de procedencia del ejemplar.');
-  }
 
   const formData = new FormData();
   formData.append('file', imageFile);
   formData.append('id_cerdo', animalId);
-  formData.append('corral_id', corralId);
+  if (corralId) formData.append('corral_id', corralId);
   formData.append('persistir', String(persist));
 
   return await apiFetch('/pesajes/vision', {
@@ -145,7 +162,7 @@ export async function estimateWeightWithAI({ imageFile, animalId, corralId, pers
  *
  * @param {object} payload
  * @param {string} payload.id_cerdo
- * @param {string} payload.corral_id
+ * @param {string} [payload.corral_id] - Opcional (D7).
  * @param {boolean} [payload.validar_bordes=false]
  * @param {boolean} [payload.persistir=true]
  */
@@ -153,7 +170,7 @@ export async function estimarPesoCamaraRTSP(payload) {
   const { rtsp_url, ...cuerpo } = payload || {};
   return await apiFetch('/pesajes/camara-rtsp', {
     method: 'POST',
-    body: sinEscalaManual(cuerpo),
+    body: sinCorralVacio(sinEscalaManual(cuerpo)),
   });
 }
 
@@ -219,7 +236,7 @@ export async function getAnimalWeightHistory(animalId) {
  *
  * @param {object} data
  * @param {string} data.id_cerdo - UUID del cerdo.
- * @param {string} [data.corral_id] - UUID del corral.
+ * @param {string} [data.corral_id] - UUID del corral (opcional, D7: por omisión el del animal).
  * @param {number} data.peso_kg - Peso registrado en báscula.
  * @param {string} [data.tiempo] - Marca temporal en formato ISO8601.
  * @param {string} [data.observaciones] - Comentarios zootécnicos adicionales.
@@ -282,6 +299,7 @@ const weightService = {
   getLiveStreamUrl,
   getLiveStreamStatus,
   getStreamTicket,
+  getLimitesPesaje,
   updateStreamConfig,
   capturarPesoEnVivo,
   estimateWeightWithAI,
