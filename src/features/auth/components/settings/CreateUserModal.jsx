@@ -5,6 +5,7 @@ import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
 import { X, Plus } from "lucide-react";
+import { PASSWORD_MIN_LENGTH } from "@/features/auth/permisos";
 
 export default function CreateUserModal({
   isOpen = false,
@@ -103,7 +104,8 @@ export default function CreateUserModal({
           <Input
             label="Contraseña Temporal"
             type="password"
-            placeholder="Mínimo 6 caracteres"
+            placeholder={`Mínimo ${PASSWORD_MIN_LENGTH} caracteres`}
+            minLength={PASSWORD_MIN_LENGTH}
             value={newUserForm.password}
             onChange={(e) =>
               setNewUserForm({ ...newUserForm, password: e.target.value })

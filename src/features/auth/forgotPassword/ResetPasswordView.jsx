@@ -11,6 +11,7 @@ import Input from "../../../components/ui/Input.jsx";
 import Card from "../../../components/ui/Card.jsx";
 import BrandMark from "../../../components/BrandMark.jsx";
 import { confirmPasswordReset } from "@/services/auth/authService";
+import { PASSWORD_MIN_LENGTH } from "@/features/auth/permisos";
 import ForgotPasswordShowcase from "./components/ForgotPasswordShowcase.jsx";
 
 export default function ResetPasswordView() {
@@ -39,8 +40,8 @@ export default function ResetPasswordView() {
       setError("Se requiere el código o enlace de recuperación válido.");
       return;
     }
-    if (newPassword.length < 6) {
-      setError("La nueva contraseña debe tener al menos 6 caracteres.");
+    if (newPassword.length < PASSWORD_MIN_LENGTH) {
+      setError(`La nueva contraseña debe tener al menos ${PASSWORD_MIN_LENGTH} caracteres.`);
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -127,7 +128,7 @@ export default function ResetPasswordView() {
               label="Nueva contraseña"
               name="newPassword"
               type="password"
-              placeholder="Mínimo 6 caracteres"
+              placeholder={`Mínimo ${PASSWORD_MIN_LENGTH} caracteres`}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               required={true}

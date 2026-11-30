@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
 import * as authService from "@/services/auth/authService";
 import * as userService from "@/services/userService";
+import { PASSWORD_MIN_LENGTH } from "@/features/auth/permisos";
 
 export function useSettingsData() {
   const [currentUser, setCurrentUser] = useState(null);
@@ -147,12 +148,12 @@ export function useSettingsData() {
   // Actualizar contraseña personal
   const handleUpdatePassword = async (e) => {
     if (e && e.preventDefault) e.preventDefault();
-    if (!newPassword || !confirmPassword) {
+    if (!currentPassword || !newPassword || !confirmPassword) {
       toast.error("Complete todos los campos de contraseña.");
       return;
     }
-    if (newPassword.length < 6) {
-      toast.error("La nueva contraseña debe tener al menos 6 caracteres.");
+    if (newPassword.length < PASSWORD_MIN_LENGTH) {
+      toast.error(`La nueva contraseña debe tener al menos ${PASSWORD_MIN_LENGTH} caracteres.`);
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -163,14 +164,18 @@ export function useSettingsData() {
     setIsSavingPassword(true);
     try {
       if (currentUser?.id) {
+        // S8: la API exige la contraseña actual y, al cambiarla, revoca todas las sesiones
+        // (incluida esta), así que se cierra la sesión y se vuelve a /login.
         await userService.updateUsuario(currentUser.id, {
           password: newPassword,
+          current_password: currentPassword,
         });
       }
-      toast.success("Contraseña actualizada exitosamente.");
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
+      toast.success("Contraseña actualizada. Inicia sesión de nuevo con la nueva contraseña.");
+      setTimeout(() => authService.logout(), 1500);
     } catch (err) {
       toast.error(err.message || "Error al actualizar la contraseña.");
     } finally {
@@ -190,8 +195,8 @@ export function useSettingsData() {
       toast.error("Por favor completa todos los campos requeridos.");
       return;
     }
-    if (newUserForm.password.length < 6) {
-      toast.error("La contraseña temporal debe tener al menos 6 caracteres.");
+    if (newUserForm.password.length < PASSWORD_MIN_LENGTH) {
+      toast.error(`La contraseña temporal debe tener al menos ${PASSWORD_MIN_LENGTH} caracteres.`);
       return;
     }
 
@@ -262,8 +267,14 @@ export function useSettingsData() {
       };
 
       if (editUserForm.password && editUserForm.password.trim() !== "") {
-        if (editUserForm.password.length < 6) {
-          toast.error("La contraseña debe tener al menos 6 caracteres.");
+        if (editingUser.id === currentUser?.id) {
+          // La propia exige la contraseña actual (S8): se cambia en la pestaña de perfil.
+          toast.error("Para cambiar tu propia contraseña usa la sección Seguridad y Credenciales de tu perfil.");
+          setIsEditing(false);
+          return;
+        }
+        if (editUserForm.password.length < PASSWORD_MIN_LENGTH) {
+          toast.error(`La contraseña debe tener al menos ${PASSWORD_MIN_LENGTH} caracteres.`);
           setIsEditing(false);
           return;
         }

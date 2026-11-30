@@ -6,6 +6,7 @@ import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
 import { Shield, Key, Lock } from "lucide-react";
 import { RoleBadge } from "./SettingsBadges";
+import { PASSWORD_MIN_LENGTH } from "@/features/auth/permisos";
 
 export default function ProfileSecurityTab({
   currentUser = {},
@@ -118,7 +119,7 @@ export default function ProfileSecurityTab({
           <div className="p-4 rounded-2xl bg-indigo-50/50 border border-indigo-100 text-xs font-semibold text-indigo-900 flex items-start gap-3">
             <Lock className="w-5 h-5 text-indigo-600 shrink-0 mt-0.5" />
             <p>
-              Asegúrate de utilizar una contraseña robusta con al menos 6 caracteres que combine letras y números.
+              Asegúrate de utilizar una contraseña robusta con al menos {PASSWORD_MIN_LENGTH} caracteres que combine letras y números. Al cambiarla se cerrarán todas tus sesiones abiertas.
             </p>
           </div>
 
@@ -138,7 +139,8 @@ export default function ProfileSecurityTab({
             type="password"
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
-            placeholder="Mínimo 6 caracteres"
+            placeholder={`Mínimo ${PASSWORD_MIN_LENGTH} caracteres`}
+            minLength={PASSWORD_MIN_LENGTH}
             required
           />
 
