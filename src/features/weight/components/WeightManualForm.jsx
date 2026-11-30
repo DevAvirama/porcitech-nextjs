@@ -13,6 +13,7 @@ import {
 } from "@/utils/formatters";
 import { registerManualWeight } from "@/services/weightService";
 import { notificarErrorPesaje } from "@/features/weight/erroresPesaje";
+import { METODO_MANUAL } from "@/features/weight/metodoPesaje";
 
 export default function WeightManualForm({
   animals,
@@ -63,7 +64,7 @@ export default function WeightManualForm({
         animalAlias: chosen?.nombre_alias,
         corralCodigo: corralObj?.codigo || "N/A",
         peso: parseFloat(manualForm.peso_kg),
-        metodo: "manual_bascula",
+        metodo: METODO_MANUAL,
         confianza: 1.0,
         fecha: payload.tiempo,
       };

@@ -43,6 +43,7 @@ import {
 import { etiquetaAlgoritmoPeso, etiquetaMetodoCalibracion } from "@/features/weight/visionEtiquetas";
 import { notificarErrorPesaje } from "@/features/weight/erroresPesaje";
 import { PESAJE_FOTO_HABILITADO } from "@/features/weight/configPesaje";
+import { METODO_VISION } from "@/features/weight/metodoPesaje";
 
 const DEFAULT_CAMERA_IP = "192.168.1.108";
 const DEFAULT_CAMERA_PORT = "554";
@@ -311,7 +312,7 @@ export default function WeightAICard({
         animalAlias: chosen?.nombre_alias,
         corralCodigo: corralObj?.codigo || "N/A",
         peso: result.peso_estimado_kg,
-        metodo: "ia_vision",
+        metodo: METODO_VISION,
         confianza: result.confianza,
         fecha: result.tiempo_registro || new Date().toISOString(),
       };

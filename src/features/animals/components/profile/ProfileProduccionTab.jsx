@@ -6,6 +6,7 @@ import Table from "@/components/ui/Table";
 import EmptyState from "@/components/ui/EmptyState";
 import { TrendingUp, Scale } from "lucide-react";
 import { formatDateTime } from "@/utils/formatters";
+import { esMetodoIA } from "@/features/weight/metodoPesaje";
 
 export default function ProfileProduccionTab({
   pesajes = [],
@@ -215,7 +216,7 @@ export default function ProfileProduccionTab({
                   key: "metodo",
                   render: (r) => (
                     <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">
-                      {["ia_vision", "vision_ai"].includes(r.metodo) ? "Visión IA" : "Báscula Manual"}
+                      {esMetodoIA(r.metodo) ? "Visión IA" : "Báscula Manual"}
                     </span>
                   ),
                 },

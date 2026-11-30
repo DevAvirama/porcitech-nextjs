@@ -108,7 +108,7 @@ export async function capturarPesoEnVivo(payload) {
  *   area_cm2?: number,
  *   largo_cm?: number,
  *   ancho_cm?: number,
- *   bbox?: { x_min: number, y_min: number, x_max: number, y_max: number },
+ *   bbox?: { x1: number, y1: number, x2: number, y2: number },
  *   id_registro_persistido?: string,
  *   tiempo_registro?: string
  * }>}
@@ -203,7 +203,7 @@ export async function getCorralGMD(corralId, limite = 30, options = {}) {
  *   corral_id?: string,
  *   peso_kg: number,
  *   tiempo: string,
- *   metodo?: 'ia_vision' | 'manual_bascula',
+ *   metodo?: 'vision_ai' | 'manual' | 'ia_vision',  // ia_vision: heredado hasta la Ola 5 (D6)
  *   confianza?: number,
  *   observaciones?: string
  * }>>}
