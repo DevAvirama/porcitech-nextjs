@@ -72,6 +72,19 @@ export function formatDateTime(dateString) {
 /**
  * Retorna fecha YYYY-MM-DD en calendario local (evita desfase UTC después de las 19:00 COT).
  */
+/**
+ * D5 (M-05): convierte la fecha elegida en un <input type="date"> (YYYY-MM-DD, día local)
+ * en un instante UTC con `Z` para la API. Hoy → la hora actual; otro día → mediodía local
+ * de ese día (lejos de la medianoche, así nunca cae en el día vecino al agregarse por día).
+ */
+export function fechaLocalAInstanteUtc(fechaYmd, ahora = new Date()) {
+  if (!fechaYmd || fechaYmd === getLocalISODate(ahora)) return ahora.toISOString();
+  const [y, m, d] = String(fechaYmd).split("-").map(Number);
+  const mediodiaLocal = new Date(y, (m || 1) - 1, d || 1, 12, 0, 0, 0);
+  if (isNaN(mediodiaLocal.getTime())) return ahora.toISOString();
+  return mediodiaLocal.toISOString();
+}
+
 export function getLocalISODate(date = new Date()) {
   const d = date instanceof Date ? date : new Date(date);
   if (isNaN(d.getTime())) return "";

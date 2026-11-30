@@ -5,7 +5,12 @@ import { Scale } from "lucide-react";
 import { toast } from "sonner";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
-import { getAnimalDisplayName, getLocalISODate, UUID_REGEX } from "@/utils/formatters";
+import {
+  fechaLocalAInstanteUtc,
+  getAnimalDisplayName,
+  getLocalISODate,
+  UUID_REGEX,
+} from "@/utils/formatters";
 import { registerManualWeight } from "@/services/weightService";
 import { notificarErrorPesaje } from "@/features/weight/erroresPesaje";
 
@@ -36,9 +41,8 @@ export default function WeightManualForm({
         id_cerdo: manualForm.animalId,
         corral_id: manualForm.corralId,
         peso_kg: parseFloat(manualForm.peso_kg),
-        tiempo: manualForm.fecha
-          ? `${manualForm.fecha}T12:00:00`
-          : new Date().toISOString(),
+        // D5: UTC con `Z` (antes `YYYY-MM-DDT12:00:00` sin zona).
+        tiempo: fechaLocalAInstanteUtc(manualForm.fecha),
         observaciones: manualForm.observaciones || null,
       };
 
