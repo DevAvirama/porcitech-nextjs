@@ -6,18 +6,31 @@ import { apiFetch, getApiBaseUrl } from './apiClient.js';
  */
 
 /**
+ * Solicita un ticket de un solo propósito (60 s) para abrir el MJPEG en vivo (S5/A-04).
+ * El <img> no puede enviar `Authorization`, así que el ticket viaja por query.
+ * Pedir uno NUEVO cada vez que se monta o reconecta el <img>; nunca reutilizarlo.
+ * Endpoint: POST /api/v1/pesajes/stream/ticket
+ *
+ * @returns {Promise<{ ticket: string, expira_en_s: number }>}
+ */
+export async function getStreamTicket() {
+  return await apiFetch('/pesajes/stream/ticket', { method: 'POST' });
+}
+
+/**
  * Retorna la URL directa del flujo de video en vivo MJPEG para elementos <img /> o canvas.
  *
  * @param {object} options
+ * @param {string} options.ticket - Ticket fresco de `getStreamTicket()` (obligatorio)
  * @param {number} [options.channel=1] - 1: Óptico, 2: Térmico
  * @param {number} [options.subtype=0] - 0: Principal 1080P, 1: Substream
- * @param {string} [options.password] - Contraseña Dahua
  * @param {number|string} [options.pixelsPerCm] - Calibración métrica px/cm
  * @param {number} [options.t] - Timestamp para evitar caché
  */
-export function getLiveStreamUrl({ channel = 1, subtype = 0, pixelsPerCm = null, t = Date.now() } = {}) {
+export function getLiveStreamUrl({ ticket, channel = 1, subtype = 0, pixelsPerCm = null, t = Date.now() } = {}) {
   const baseUrl = getApiBaseUrl().replace(/\/+$/, '');
   const params = new URLSearchParams();
+  params.set('ticket', String(ticket));
   params.set('channel', String(channel));
   params.set('subtype', String(subtype));
   if (pixelsPerCm && Number(pixelsPerCm) > 0) params.set('pixels_per_cm', String(pixelsPerCm));
@@ -120,21 +133,24 @@ export async function estimateWeightWithAI({ imageFile, animalId, corralId, pers
 }
 
 /**
- * Captura un fotograma en vivo desde la cámara cenital V380 Pro (RTSP/TCP) y estima el peso.
+ * Captura un fotograma de la cámara configurada en el servidor (RTSP/TCP) y estima el peso.
  * Endpoint: POST /api/v1/pesajes/camara-rtsp (JSON)
+ *
+ * S4/A-03: la cámara la fija el servidor (DAHUA_RTSP_URL); el backend responde 422 si
+ * recibe `rtsp_url`, así que aquí se descarta aunque un llamador lo incluya.
  *
  * @param {object} payload
  * @param {string} payload.id_cerdo
  * @param {string} payload.corral_id
- * @param {string} [payload.rtsp_url]
  * @param {number} [payload.pixels_per_cm]
  * @param {boolean} [payload.validar_bordes=false]
  * @param {boolean} [payload.persistir=true]
  */
 export async function estimarPesoCamaraRTSP(payload) {
+  const { rtsp_url, ...cuerpo } = payload || {};
   return await apiFetch('/pesajes/camara-rtsp', {
     method: 'POST',
-    body: JSON.stringify(payload),
+    body: cuerpo,
   });
 }
 
@@ -257,6 +273,7 @@ export async function calibrateWithAruco(imageFile, tamanoMarcadorCm = 10.0) {
 const weightService = {
   getLiveStreamUrl,
   getLiveStreamStatus,
+  getStreamTicket,
   updateStreamConfig,
   capturarPesoEnVivo,
   estimateWeightWithAI,

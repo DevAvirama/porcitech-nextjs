@@ -43,9 +43,9 @@ export async function getAnimales(params = {}) {
  * @param {string} id - UUID del animal.
  * @returns {Promise<object>} Detalle del animal.
  */
-export async function getAnimalById(id) {
+export async function getAnimalById(id, opciones = {}) {
   if (!id) throw new Error('Se requiere el ID del animal');
-  return await apiFetch(`/animales/${id}`);
+  return await apiFetch(`/animales/${id}`, opciones);
 }
 
 /**
@@ -90,12 +90,16 @@ export async function createAnimal(animalData) {
 /**
  * Consulta pública o rápida de un animal mediante su código QR para trazabilidad en campo.
  * 
+ * Sin sesión válida el backend devuelve una ficha reducida (codigo_qr, codigo_arete,
+ * raza, sexo, fecha_nacimiento, estado); con sesión, la ficha completa (incluye `id`).
+ *
  * @param {string} codigoQr - Código QR grabado o generado.
+ * @param {object} [opciones] - Opciones de apiFetch (p. ej. `{ redirigirEn401: false }`).
  * @returns {Promise<object>} Ficha de trazabilidad del animal.
  */
-export async function getAnimalByQr(codigoQr) {
+export async function getAnimalByQr(codigoQr, opciones = {}) {
   if (!codigoQr) throw new Error('Se requiere el código QR');
-  return await apiFetch(`/animales/qr/${encodeURIComponent(codigoQr)}`);
+  return await apiFetch(`/animales/qr/${encodeURIComponent(codigoQr)}`, opciones);
 }
 
 /**

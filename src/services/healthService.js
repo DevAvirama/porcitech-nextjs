@@ -93,7 +93,7 @@ export async function toggleProtocolExecution(data) {
  *   observaciones?: string
  * }>>}
  */
-export async function getTreatments(params = {}) {
+export async function getTreatments(params = {}, opciones = {}) {
   const query = new URLSearchParams();
 
   if (params.animal_id && params.animal_id !== 'all') {
@@ -111,7 +111,7 @@ export async function getTreatments(params = {}) {
 
   const queryString = query.toString();
   const endpoint = queryString ? `/sanidad/tratamientos?${queryString}` : '/sanidad/tratamientos';
-  return await apiFetch(endpoint);
+  return await apiFetch(endpoint, opciones);
 }
 
 /**

@@ -1,4 +1,5 @@
 import { apiFetch } from '../apiClient.js';
+import { limpiarCookiesDeSesion, marcarSesionEnCookie } from './sesionCookie.js';
 
 /**
  * Inicia sesión autenticando al usuario contra la API backend de FastAPI.
@@ -31,9 +32,8 @@ export async function login(emailOrCredentials, maybePassword) {
       localStorage.setItem('token', response.access_token);
       localStorage.setItem('porcitech_token', response.access_token);
 
-      // Establecer cookies de sesión accesibles por el servidor Next.js
-      document.cookie = `token=${response.access_token}; path=/; SameSite=Lax; max-age=86400`;
-      document.cookie = `porcitech_token=${response.access_token}; path=/; SameSite=Lax; max-age=86400`;
+      // Indicador de sesión sin secreto para el middleware de /dashboard (el JWT ya no va en cookies).
+      marcarSesionEnCookie();
     }
     if (response?.usuario) {
       localStorage.setItem('user', JSON.stringify(response.usuario));
@@ -83,9 +83,8 @@ export function logout() {
     localStorage.removeItem('sigep_token');
     localStorage.removeItem('sigep_user');
 
-    // Limpiar cookies de sesión para middleware de Next.js
-    document.cookie = 'token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax';
-    document.cookie = 'porcitech_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax';
+    // Limpiar el indicador de sesión del middleware (y las cookies heredadas con JWT)
+    limpiarCookiesDeSesion();
 
     // Redirigir inmediatamente a /login
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination

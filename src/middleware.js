@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { COOKIE_SESION } from './services/auth/sesionCookie.js';
 
 /**
  * Middleware de Next.js para interceptar peticiones del lado del servidor.
@@ -10,10 +11,9 @@ export function middleware(request) {
 
   // Interceptar todas las rutas de /dashboard y sus subrutas
   if (pathname === '/dashboard' || pathname.startsWith('/dashboard/')) {
-    // 1. Verificar existencia de token en cookies
-    const tokenCookie =
-      request.cookies.get('token')?.value ||
-      request.cookies.get('porcitech_token')?.value;
+    // 1. Verificar el indicador de sesión (sin secreto; el JWT no viaja en cookies desde S5).
+    //    La autorización real la hace el backend con Authorization: Bearer.
+    const tokenCookie = request.cookies.get(COOKIE_SESION)?.value;
 
     // 2. Verificar existencia de token en cabeceras de autorización HTTP
     const authHeader =

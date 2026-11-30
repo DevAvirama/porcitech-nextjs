@@ -60,8 +60,7 @@ export async function downloadOfficialReport({
     localStorage.removeItem('user');
     localStorage.removeItem('porcitech_token');
     localStorage.removeItem('porcitech_user');
-    document.cookie = 'token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax';
-    document.cookie = 'porcitech_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax';
+    limpiarCookiesDeSesion();
     if (window.location.pathname !== '/login') {
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.href = '/login';

@@ -29,17 +29,23 @@ import {
   estimateWeightWithAI,
   getLiveStreamUrl,
   getLiveStreamStatus,
+  getStreamTicket,
   capturarPesoEnVivo,
   updateStreamConfig,
   getCalibrationStatus,
   calibrateWithAruco,
 } from "@/services/weightService";
+import {
+  puedeCalibrarCamara,
+  puedeConfigurarCamara,
+  useRolSesion,
+} from "@/features/auth/permisos";
 
 const DEFAULT_CAMERA_IP = "192.168.1.108";
 const DEFAULT_CAMERA_PORT = "554";
-const DEFAULT_CAMERA_USER = "admin";
-const DEFAULT_CAMERA_PASSWORD = "admin123";
 const DEFAULT_PIXELS_PER_CM = "15.2";
+// S8/M-12: la contraseña de la cámara ya no se guarda en el navegador; se borra la heredada.
+const CLAVE_CONTRASENA_HEREDADA = "porcitech_dahua_password";
 
 // Reproduce un sonido de confirmación sintético mediante Web Audio API al registrar el peso
 const playCaptureChime = () => {
@@ -79,11 +85,17 @@ export default function WeightAICard({
   // Modo de operación: 'live' (Streaming en vivo Dahua) | 'upload' (Subida de foto)
   const [captureMode, setCaptureMode] = useState("live");
 
-  // Parámetros de la cámara Dahua TPC-BF (recuperados de localStorage si existen)
+  // Acciones restringidas por rol en la API (S3): configuración y calibración solo administrador.
+  const rolSesion = useRolSesion();
+  const puedeConfigurar = puedeConfigurarCamara(rolSesion);
+  const puedeCalibrar = puedeCalibrarCamara(rolSesion);
+
+  // Parámetros de la cámara Dahua TPC-BF. IP, puerto y usuario se recuerdan en este
+  // navegador; la contraseña no (S8): solo viaja al servidor al guardar.
   const [cameraIp, setCameraIp] = useState(DEFAULT_CAMERA_IP);
   const [cameraPort, setCameraPort] = useState(DEFAULT_CAMERA_PORT);
-  const [cameraUser, setCameraUser] = useState(DEFAULT_CAMERA_USER);
-  const [cameraPassword, setCameraPassword] = useState(DEFAULT_CAMERA_PASSWORD);
+  const [cameraUser, setCameraUser] = useState("");
+  const [cameraPassword, setCameraPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [pixelsPerCm, setPixelsPerCm] = useState(DEFAULT_PIXELS_PER_CM);
   const [validarBordes, setValidarBordes] = useState(false);
@@ -95,6 +107,7 @@ export default function WeightAICard({
   // Estados del streaming en vivo
   const [isPlaying, setIsPlaying] = useState(true);
   const [streamKey, setStreamKey] = useState(0);
+  const [ticketStream, setTicketStream] = useState(null); // { solicitud, ticket } (S5)
   const [isStreamLoading, setIsStreamLoading] = useState(true);
   const [streamError, setStreamError] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -127,13 +140,12 @@ export default function WeightAICard({
       const savedIp = localStorage.getItem("porcitech_dahua_ip");
       const savedPort = localStorage.getItem("porcitech_dahua_port");
       const savedUser = localStorage.getItem("porcitech_dahua_user");
-      const savedPwd = localStorage.getItem("porcitech_dahua_password");
       const savedPpc = localStorage.getItem("porcitech_dahua_ppc");
+      localStorage.removeItem(CLAVE_CONTRASENA_HEREDADA);
 
       if (savedIp) setCameraIp(savedIp);
       if (savedPort) setCameraPort(savedPort);
       if (savedUser) setCameraUser(savedUser);
-      if (savedPwd) setCameraPassword(savedPwd);
       if (savedPpc) setPixelsPerCm(savedPpc);
     } catch {
       // localStorage no disponible o restringido
@@ -155,7 +167,7 @@ export default function WeightAICard({
 
   const handleArucoCalibrationUpload = async (e) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || !puedeCalibrar) return;
     setIsCalibratingAruco(true);
     try {
       const resp = await calibrateWithAruco(file, 10.0);
@@ -180,28 +192,33 @@ export default function WeightAICard({
 
   // Guardar configuración localmente cuando cambie
   const handleSaveSettings = () => {
+    if (!puedeConfigurar) return;
     try {
       localStorage.setItem("porcitech_dahua_ip", cameraIp);
       localStorage.setItem("porcitech_dahua_port", cameraPort);
       localStorage.setItem("porcitech_dahua_user", cameraUser);
-      localStorage.setItem("porcitech_dahua_password", cameraPassword);
       localStorage.setItem("porcitech_dahua_ppc", pixelsPerCm);
-      toast.success("Parámetros de la cámara Dahua guardados en este navegador.");
     } catch {
       // Ignorar errores de almacenamiento
     }
 
-    // Notificar al backend sobre la nueva configuración
-    updateStreamConfig({
+    // La contraseña solo se envía si se escribió una nueva (vacía = el servidor conserva la suya).
+    const config = {
       camera_ip: cameraIp,
       camera_port: Number(cameraPort) || 554,
-      camera_user: cameraUser,
-      camera_password: cameraPassword,
       channel,
       subtype,
       pixels_per_cm: Number(pixelsPerCm) || 15.2,
-    }).catch((err) => console.warn("Error sincronizando config en backend:", err));
+    };
+    if (cameraUser.trim()) config.camera_user = cameraUser.trim();
+    if (cameraPassword) config.camera_password = cameraPassword;
 
+    updateStreamConfig(config)
+      .then(() => toast.success("Parámetros de la cámara Dahua actualizados en el servidor."))
+      .catch((err) => toast.error(err?.message || "No se pudo actualizar la configuración de la cámara."));
+
+    setCameraPassword("");
+    setShowPassword(false);
     setShowSettings(false);
     setStreamKey((k) => k + 1);
   };
@@ -426,12 +443,40 @@ export default function WeightAICard({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [captureMode, isCapturing, selectedAnimalId]);
 
-  const liveStreamSrc = getLiveStreamUrl({
-    channel,
-    subtype,
-    pixelsPerCm: Number(pixelsPerCm) || 15.2,
-    t: streamKey,
-  });
+  // S5/A-04: el <img> MJPEG se abre con un ticket de 60 s que se pide NUEVO en cada
+  // montaje o reconexión (play, recarga, cambio de canal/subtipo); nunca se reutiliza.
+  const solicitudStream = `${streamKey}-${channel}-${subtype}`;
+  useEffect(() => {
+    if (captureMode !== "live" || !isPlaying) return;
+    let cancelado = false;
+    getStreamTicket()
+      .then((resp) => {
+        if (!cancelado && resp?.ticket) {
+          setTicketStream({ solicitud: solicitudStream, ticket: resp.ticket });
+        }
+      })
+      .catch((err) => {
+        if (cancelado) return;
+        console.error("No se pudo obtener el ticket del stream:", err);
+        setIsStreamLoading(false);
+        setStreamError(true);
+      });
+    return () => {
+      cancelado = true;
+      setTicketStream(null);
+    };
+  }, [captureMode, isPlaying, solicitudStream]);
+
+  const liveStreamSrc =
+    ticketStream && ticketStream.solicitud === solicitudStream
+      ? getLiveStreamUrl({
+          ticket: ticketStream.ticket,
+          channel,
+          subtype,
+          pixelsPerCm: Number(pixelsPerCm) || 15.2,
+          t: streamKey,
+        })
+      : undefined;
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -469,6 +514,7 @@ export default function WeightAICard({
               {streamMetrics.connected ? "Enlace RTSP Activo" : "Conectando..."}
             </span>
 
+            {puedeConfigurar && (
             <button
               type="button"
               onClick={() => setShowSettings(!showSettings)}
@@ -481,11 +527,12 @@ export default function WeightAICard({
             >
               <Settings size={16} />
             </button>
+            )}
           </div>
         </div>
 
         {/* Formulario de Configuración Colapsable (IP, Credenciales, Calibración) */}
-        {showSettings && (
+        {puedeConfigurar && showSettings && (
           <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col gap-4 animate-in fade-in slide-in-from-top-2 duration-200">
             <div className="flex items-center justify-between">
               <span className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
@@ -520,7 +567,8 @@ export default function WeightAICard({
                   value={cameraUser}
                   onChange={(e) => setCameraUser(e.target.value)}
                   className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-mono font-bold text-slate-900 outline-none focus:border-indigo-500"
-                  placeholder="admin"
+                  placeholder="Usuario de la cámara"
+                  autoComplete="off"
                 />
               </div>
 
@@ -534,7 +582,8 @@ export default function WeightAICard({
                     value={cameraPassword}
                     onChange={(e) => setCameraPassword(e.target.value)}
                     className="w-full pl-3 pr-8 py-2 bg-white border border-slate-200 rounded-xl text-xs font-mono font-bold text-slate-900 outline-none focus:border-indigo-500"
-                    placeholder="admin123"
+                    placeholder="Dejar vacía para conservar la actual"
+                    autoComplete="new-password"
                   />
                   <button
                     type="button"
@@ -1175,6 +1224,7 @@ export default function WeightAICard({
                     : "Altura estándar"}
                 </span>
               </div>
+              {puedeCalibrar ? (
               <div className="pt-2">
                 <input
                   ref={arucoInputRef}
@@ -1194,6 +1244,11 @@ export default function WeightAICard({
                     : "Calibrar escala con patrón (10×10 cm)"}
                 </button>
               </div>
+              ) : (
+                <p className="pt-2 text-[11px] text-slate-500">
+                  Solo un administrador puede calibrar la escala de la cámara.
+                </p>
+              )}
             </div>
 
             <p className="text-xs text-slate-500 leading-relaxed">

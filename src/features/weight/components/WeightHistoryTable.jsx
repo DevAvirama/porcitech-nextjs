@@ -7,6 +7,7 @@ import Card from "@/components/ui/Card";
 import EmptyState from "@/components/ui/EmptyState";
 import { getAnimalDisplayName, UUID_REGEX } from "@/utils/formatters";
 import { getAnimalWeightHistory, deletePesaje } from "@/services/weightService";
+import { puedeAnularPesajes, useRolSesion } from "@/features/auth/permisos";
 
 export default function WeightHistoryTable({
   animals,
@@ -18,6 +19,9 @@ export default function WeightHistoryTable({
   const [dbHistoryLogs, setDbHistoryLogs] = useState([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
+  // DELETE /pesajes/{id} solo administrador o veterinario (S3); las tomas locales de la
+  // sesión (sin UUID) se pueden retirar siempre.
+  const puedeAnular = puedeAnularPesajes(useRolSesion());
 
   useEffect(() => {
     if (animals.length > 0 && !historyAnimalId && recentLogs.length === 0) {
@@ -192,6 +196,7 @@ export default function WeightHistoryTable({
                     {new Date(log.fecha).toLocaleString()}
                   </td>
                   <td className="py-3 px-3 text-right">
+                    {(puedeAnular || !UUID_REGEX.test(log.id_registro || log.id || "")) && (
                     <button
                       type="button"
                       id={`delete-pesaje-${log.id}`}
@@ -207,6 +212,7 @@ export default function WeightHistoryTable({
                         <Trash2 size={14} />
                       )}
                     </button>
+                    )}
                   </td>
                 </tr>
               ))}

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { isAuthenticated, getCurrentUser } from "@/services/auth/authService";
+import { limpiarCookiesDeSesion } from "@/services/auth/sesionCookie";
 import LoadingScreen from "@/components/ui/LoadingScreen";
 
 export default function ProtectedRoute({ children, allowedRoles, requiredRole }) {
@@ -14,8 +15,7 @@ export default function ProtectedRoute({ children, allowedRoles, requiredRole })
   useEffect(() => {
     // 1. Validar autenticación estricta: debe existir token y usuario en sesión
     if (!isAuthenticated() || !getCurrentUser()) {
-      document.cookie = "token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax";
-      document.cookie = "porcitech_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax";
+      limpiarCookiesDeSesion();
       setIsUnauthenticated(true);
       router.replace("/login");
       return;
