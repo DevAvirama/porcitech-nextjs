@@ -5,7 +5,7 @@ import { History, Scale, Sparkles, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import Card from "@/components/ui/Card";
 import EmptyState from "@/components/ui/EmptyState";
-import { getAnimalDisplayName, UUID_REGEX } from "@/utils/formatters";
+import { formatWeight, getAnimalDisplayName, tienePeso, UUID_REGEX } from "@/utils/formatters";
 import { getAnimalWeightHistory, deletePesaje } from "@/services/weightService";
 import { puedeAnularPesajes, useRolSesion } from "@/features/auth/permisos";
 import { notificarErrorPesaje } from "@/features/weight/erroresPesaje";
@@ -88,9 +88,9 @@ export default function WeightHistoryTable({
       if (onPesajeDeleted) onPesajeDeleted(targetId, false);
       toast.success(
         res?.mensaje ||
-          `Pesaje anulado. Peso actual recalculado: ${Number(
-            res?.peso_actual_kg ?? 0,
-          ).toFixed(2)} kg`,
+          (tienePeso(res?.peso_actual_kg)
+            ? `Pesaje anulado. Peso actual recalculado: ${formatWeight(res.peso_actual_kg)}`
+            : "Pesaje anulado. El animal queda sin pesajes registrados."),
       );
       if (historyAnimalId) {
         await fetchAnimalHistory(historyAnimalId);
@@ -126,7 +126,7 @@ export default function WeightHistoryTable({
             <option value="">-- Ver tomas de la sesión --</option>
             {animals.map((a) => (
               <option key={a.id} value={a.id}>
-                {getAnimalDisplayName(a)} ({a.peso_actual_kg || 0} kg)
+                {getAnimalDisplayName(a)} ({formatWeight(a.peso_actual_kg, 1)})
               </option>
             ))}
           </select>

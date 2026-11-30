@@ -5,7 +5,7 @@ import Table from "../../../components/ui/Table";
 import AnimalStatusBadge from "./AnimalStatusBadge";
 import { QrCode, FileText, ArrowRightLeft } from "lucide-react";
 import Link from "next/link";
-import { getAnimalDisplayName, UUID_REGEX } from "@/utils/formatters";
+import { formatWeight, getAnimalDisplayName, UUID_REGEX } from "@/utils/formatters";
 
 const AnimalTable = ({
   animals = [],
@@ -92,7 +92,7 @@ const AnimalTable = ({
         const peso = row.peso_actual_kg ?? row.peso;
         return (
           <span className="text-sm font-semibold text-slate-800">
-            {peso !== undefined && peso !== null ? `${peso} kg` : "N/R"}
+            {formatWeight(peso)}
           </span>
         );
       },

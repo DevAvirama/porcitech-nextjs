@@ -28,7 +28,7 @@ import { toast } from "sonner";
 import Image from "next/image";
 import { getAnimalByQr, getAnimalById } from "@/services/animalService";
 import { getTreatments } from "@/services/healthService";
-import { getAnimalDisplayName, UUID_REGEX } from "@/utils/formatters";
+import { formatWeight, getAnimalDisplayName, tienePeso, UUID_REGEX } from "@/utils/formatters";
 
 export default function AnimalTracePassportPage({ params }) {
   const routeParams = useParams();
@@ -190,7 +190,9 @@ export default function AnimalTracePassportPage({ params }) {
             ? Math.max(1, Math.floor((new Date() - new Date(found.fecha_nacimiento)) / (1000 * 60 * 60 * 24 * 30)))
             : null,
           etapa: found.fase || found.etapa || found.estado || "Producción",
-          pesoActual: fichaCompleta ? (found.peso_actual_kg || found.peso || 0) : null,
+          // La ficha reducida no muestra peso; la completa muestra "Sin pesaje" si es null (D4).
+          mostrarPeso: fichaCompleta,
+          pesoActual: fichaCompleta ? (found.peso_actual_kg ?? found.peso ?? null) : null,
           galpon: fichaCompleta
             ? (found.corral_codigo ? `Corral ${found.corral_codigo}` : (found.ubicacion || "Sin asignar"))
             : null,
@@ -529,17 +531,19 @@ export default function AnimalTracePassportPage({ params }) {
                 </span>
               </div>
 
-              {animal.pesoActual !== null && (
+              {animal.mostrarPeso && (
                 <div className="bg-white/5 border border-white/10 rounded-2xl p-3.5">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
                     Peso Actual
                   </span>
                   <p className="text-sm sm:text-base font-black text-emerald-400 mt-1">
-                    {animal.pesoActual} kg
+                    {formatWeight(animal.pesoActual)}
                   </p>
+                  {tienePeso(animal.pesoActual) && (
                   <span className="text-[10px] text-slate-400 font-semibold">
                     Rango óptimo
                   </span>
+                  )}
                 </div>
               )}
 

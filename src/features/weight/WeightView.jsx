@@ -120,7 +120,13 @@ export default function WeightView() {
                 Peso Promedio del Hato
               </p>
               <h4 className="text-2xl font-black text-slate-900 mt-2">
-                {averageWeight} <span className="text-sm text-slate-500">kg</span>
+                {averageWeight !== null ? (
+                  <>
+                    {averageWeight} <span className="text-sm text-slate-500">kg</span>
+                  </>
+                ) : (
+                  <span className="text-lg text-slate-400">Sin pesajes</span>
+                )}
               </h4>
               <p className="text-[11px] text-slate-500 font-bold mt-1">
                 Base censal de {animals.length} ejemplares

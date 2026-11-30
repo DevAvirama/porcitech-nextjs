@@ -34,9 +34,21 @@ export function getAnimalDisplayName(animal) {
   return "Ejemplar sin nombre";
 }
 
-export function formatWeight(kg) {
-  if (kg === undefined || kg === null) return "0.00 kg";
-  return `${Number(kg).toFixed(2)} kg`;
+/**
+ * D4 (Ola 2): `peso_actual_kg` es `null` cuando el animal no tiene pesajes (o se anuló el
+ * único). Nunca mostrarlo como "0 kg": un cero parece una medición real.
+ */
+export const SIN_PESAJE = "Sin pesaje";
+
+export function tienePeso(kg) {
+  if (kg === undefined || kg === null || kg === "") return false;
+  const n = Number(kg);
+  return Number.isFinite(n) && n > 0;
+}
+
+export function formatWeight(kg, decimales = 2) {
+  if (!tienePeso(kg)) return SIN_PESAJE;
+  return `${Number(kg).toFixed(decimales)} kg`;
 }
 
 export function formatDate(dateString) {

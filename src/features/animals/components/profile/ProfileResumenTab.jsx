@@ -3,6 +3,7 @@
 import React from "react";
 import Card from "@/components/ui/Card";
 import { Scale, Stethoscope, Award, TrendingUp, Dna } from "lucide-react";
+import { SIN_PESAJE, tienePeso } from "@/utils/formatters";
 
 export default function ProfileResumenTab({
   animal = {},
@@ -20,8 +21,14 @@ export default function ProfileResumenTab({
               Último Peso Registrado
             </p>
             <p className="mt-2 text-3xl font-black text-slate-900">
-              {animal.pesoActual}{" "}
-              <span className="text-lg text-slate-500 font-bold">kg</span>
+              {tienePeso(animal.pesoActual) ? (
+                <>
+                  {animal.pesoActual}{" "}
+                  <span className="text-lg text-slate-500 font-bold">kg</span>
+                </>
+              ) : (
+                <span className="text-xl text-slate-400 font-bold">{SIN_PESAJE}</span>
+              )}
             </p>
           </div>
           <div className="p-3 bg-blue-100 rounded-2xl text-blue-600">

@@ -163,7 +163,7 @@ export function useReportsData() {
     },
     {
       metrica: "Peso Promedio Granja",
-      actual: kpis?.peso_promedio_granja_kg ? `${kpis.peso_promedio_granja_kg} kg` : "0.0 kg",
+      actual: kpis?.peso_promedio_granja_kg ? `${kpis.peso_promedio_granja_kg} kg` : "Sin pesajes",
       objetivo: "100.0 kg",
       variacion: kpis?.peso_promedio_granja_kg ? "Estándar" : "--",
       estado: kpis?.peso_promedio_granja_kg ? "Óptimo" : "Sin datos",
@@ -300,7 +300,7 @@ export function useReportsData() {
           },
           {
             metrica: "Peso Promedio Granja",
-            actual: kpis?.peso_promedio_granja_kg ? `${kpis.peso_promedio_granja_kg} kg` : "0.0 kg",
+            actual: kpis?.peso_promedio_granja_kg ? `${kpis.peso_promedio_granja_kg} kg` : "Sin pesajes",
             objetivo: "100.0 kg",
             variacion: "--",
             estado: kpis?.peso_promedio_granja_kg ? "Óptimo" : "Sin datos",
@@ -319,7 +319,7 @@ export function useReportsData() {
             rows = animales.map((a) => ({
               id: a.codigo_arete ? `#${a.codigo_arete}` : `#${a.id}`,
               etapa: a.fase || a.etapa || a.estado || "Producción",
-              pesoActual: a.peso_actual_kg ? `${a.peso_actual_kg} kg` : "--",
+              pesoActual: a.peso_actual_kg ? `${a.peso_actual_kg} kg` : "Sin pesaje",
               estado: a.estadoSalud || a.estado || "Activo",
             }));
           }
