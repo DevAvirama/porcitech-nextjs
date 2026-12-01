@@ -42,7 +42,7 @@ import {
 } from "@/features/auth/permisos";
 import { etiquetaAlgoritmoPeso, etiquetaMetodoCalibracion } from "@/features/weight/visionEtiquetas";
 import { notificarErrorPesaje } from "@/features/weight/erroresPesaje";
-import { PESAJE_FOTO_HABILITADO } from "@/features/weight/configPesaje";
+import { useLimitesPesaje } from "@/features/weight/useLimitesPesaje";
 import { METODO_VISION } from "@/features/weight/metodoPesaje";
 
 const DEFAULT_CAMERA_IP = "192.168.1.108";
@@ -90,9 +90,11 @@ export default function WeightAICard({
   const [persistAI, setPersistAI] = useState(true);
 
   // Modo de operación: 'live' (Streaming en vivo Dahua) | 'upload' (Subida de foto, V11: oculto
-  // mientras PESAJE_FOTO_HABILITADO sea false)
+  // mientras fotoHabilitada sea false)
   const [captureModeElegido, setCaptureMode] = useState("live");
-  const captureMode = PESAJE_FOTO_HABILITADO ? captureModeElegido : "live";
+  const fotoHabilitada = useLimitesPesaje().web_pesaje_foto_habilitado === true;
+  const [tamanoMarcador, setTamanoMarcador] = useState("10");
+  const captureMode = fotoHabilitada ? captureModeElegido : "live";
 
   // Acciones restringidas por rol en la API (S3): configuración y calibración solo administrador.
   const rolSesion = useRolSesion();
@@ -373,6 +375,11 @@ export default function WeightAICard({
       toast.error("Adjunta o toma una foto dorsal del porcino.");
       return;
     }
+    const ladoMarcador = Number(tamanoMarcador);
+    if (!Number.isFinite(ladoMarcador) || ladoMarcador <= 1 || ladoMarcador > 100) {
+      toast.error("El lado del marcador ArUco debe ser mayor que 1 y hasta 100 cm.");
+      return;
+    }
 
     setIsCapturing(true);
     setAiResult(null);
@@ -383,6 +390,7 @@ export default function WeightAICard({
         animalId: selectedAnimalId,
         corralId: selectedCorralId || null,
         persist: persistAI,
+        tamanoMarcadorCm: ladoMarcador,
       });
       procesarResultadoExitoso(result, persistAI);
     } catch (err) {
@@ -651,7 +659,7 @@ export default function WeightAICard({
         </div>
 
         {/* Pestañas de Modo de Captura (V11: solo si el pesaje por foto está habilitado) */}
-        {PESAJE_FOTO_HABILITADO && (
+        {fotoHabilitada && (
         <div className="flex items-center gap-2 p-1 bg-slate-100 rounded-2xl">
           <button
             type="button"
@@ -959,6 +967,31 @@ export default function WeightAICard({
               </div>
             )}
 
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
+              <div>
+                <label
+                  htmlFor="input-tamano-marcador-cm"
+                  className="block text-xs font-bold text-slate-800 uppercase tracking-wider"
+                >
+                  Lado del marcador ArUco (cm)
+                </label>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  El marcador debe aparecer plano y completo en la foto cenital (rango mayor a 1 y hasta 100 cm).
+                </p>
+              </div>
+              <input
+                id="input-tamano-marcador-cm"
+                type="number"
+                step="any"
+                min="1.01"
+                max="100"
+                disabled={isCapturing}
+                value={tamanoMarcador}
+                onChange={(event) => setTamanoMarcador(event.target.value)}
+                className="w-28 px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-mono font-bold text-slate-900 outline-none focus:border-indigo-500"
+              />
+            </div>
+
             <Button
               type="button"
               tone="primary"
@@ -967,7 +1000,11 @@ export default function WeightAICard({
               disabled={isCapturing || !imageFile || !selectedAnimalId}
               className="w-full py-4 rounded-2xl font-black text-sm shadow-xl shadow-indigo-600/20 bg-indigo-600 hover:bg-indigo-700 cursor-pointer"
             >
-              {isCapturing ? "Calculando peso del ejemplar..." : "Calcular Peso de Fotografía"}
+              {isCapturing
+                ? "Calculando peso del ejemplar..."
+                : persistAI
+                  ? "Calcular y Registrar Peso de Fotografía"
+                  : "Calcular Peso (Vista Previa)"}
             </Button>
           </div>
         )}
@@ -1244,7 +1281,7 @@ export default function WeightAICard({
               <div className="flex items-start gap-2 p-2 bg-slate-50 rounded-xl">
                 <span className="font-mono font-bold text-indigo-600">2.</span>
                 <span>
-                  {PESAJE_FOTO_HABILITADO
+                  {fotoHabilitada
                     ? "Observa el encuadre en el video en vivo o sube una foto cenital."
                     : "Observa el encuadre en el video en vivo de la cámara cenital."}
                 </span>

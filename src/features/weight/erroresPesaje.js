@@ -25,6 +25,8 @@ const GUIAS_POR_CODIGO = {
   peso_fuera_de_rango: "El peso está fuera del rango aceptado por el servidor.",
   tiempo_captura_futuro: "La hora de captura está en el futuro: revisa la fecha y hora del equipo.",
   pesaje_anulado: "Ese pesaje fue anulado y no se vuelve a registrar.",
+  persistencia_ia_deshabilitada:
+    "El guardado de pesajes por foto está deshabilitado en el servidor: usa vista previa sin guardar.",
 };
 
 export function guiaParaCodigo(codigo) {
