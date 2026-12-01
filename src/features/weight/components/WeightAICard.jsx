@@ -287,10 +287,17 @@ export default function WeightAICard({
     }
   };
 
-  const procesarResultadoExitoso = useCallback((result) => {
-    setAiResult(result);
+  const procesarResultadoExitoso = useCallback((result, persistir) => {
+    const idGuardado =
+      persistir && result?.persistido !== false ? result?.id_registro_persistido : null;
+    setAiResult(result ? { ...result, id_registro_persistido: idGuardado } : result);
 
     if (result?.detectado) {
+      if (!idGuardado) {
+        toast.info("Vista previa (no guardada)");
+        return;
+      }
+
       playCaptureChime();
       toast.success(
         `¡Pesaje confirmado! Peso registrado: ${result.peso_estimado_kg?.toFixed(2)} kg`,
@@ -304,8 +311,8 @@ export default function WeightAICard({
           : null;
 
       const newLog = {
-        id: result.id_registro_persistido || `AI-${Date.now()}`,
-        id_registro: result.id_registro_persistido || null,
+        id: idGuardado,
+        id_registro: idGuardado,
         animalCode: validArete,
         animalDisplayName: getAnimalDisplayName(chosen),
         animalAlias: chosen?.nombre_alias,
@@ -317,7 +324,7 @@ export default function WeightAICard({
       };
 
       if (onWeightEstimated) {
-        onWeightEstimated(newLog, Boolean(result.id_registro_persistido));
+        onWeightEstimated(newLog, true);
       }
     } else {
       toast.warning(
@@ -347,7 +354,7 @@ export default function WeightAICard({
         subtype,
       });
 
-      procesarResultadoExitoso(result);
+      procesarResultadoExitoso(result, persistAI);
     } catch (err) {
       console.error("Error al capturar peso en vivo:", err);
       notificarErrorPesaje(err, "Error al capturar y persistir el peso desde Dahua.");
@@ -377,7 +384,7 @@ export default function WeightAICard({
         corralId: selectedCorralId || null,
         persist: persistAI,
       });
-      procesarResultadoExitoso(result);
+      procesarResultadoExitoso(result, persistAI);
     } catch (err) {
       console.error("Error en inferencia de archivo:", err);
       const mensaje = notificarErrorPesaje(err, "Error al procesar la imagen enviada.");
@@ -1080,7 +1087,7 @@ export default function WeightAICard({
               <p className="text-[11px] font-semibold text-emerald-700 mt-1">
                 {aiResult.id_registro_persistido
                   ? "✓ Grabado en el historial de pesajes"
-                  : "Sin guardar (solo vista previa)"}
+                  : "Vista previa (no guardada)"}
               </p>
             </div>
 
