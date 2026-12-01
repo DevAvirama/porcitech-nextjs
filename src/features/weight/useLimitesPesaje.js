@@ -25,9 +25,14 @@ export function useLimitesPesaje() {
       if (!activo || !resp) return;
       const min = Number(resp.peso_min_kg);
       const max = Number(resp.peso_max_kg);
-      if (Number.isFinite(min) && Number.isFinite(max) && min < max) {
-        setLimites({ ...resp, peso_min_kg: min, peso_max_kg: max });
-      }
+      const rangoValido = Number.isFinite(min) && Number.isFinite(max) && min < max;
+      setLimites((prev) => ({
+        ...prev,
+        ...resp,
+        peso_min_kg: rangoValido ? min : prev.peso_min_kg,
+        peso_max_kg: rangoValido ? max : prev.peso_max_kg,
+        web_pesaje_foto_habilitado: resp.web_pesaje_foto_habilitado === true,
+      }));
     });
     return () => {
       activo = false;

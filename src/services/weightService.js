@@ -36,15 +36,20 @@ function sinCorralVacio(payload) {
   return corral_id ? { ...resto, corral_id } : resto;
 }
 
-/** Mismos valores por defecto que `app/core/limites_pesaje.py` del backend. */
-export const LIMITES_PESAJE_POR_DEFECTO = Object.freeze({ peso_min_kg: 0.5, peso_max_kg: 500 });
+/** Mismos valores por defecto que `app/core/limites_pesaje.py` y `app/core/config.py` del backend. */
+export const LIMITES_PESAJE_POR_DEFECTO = Object.freeze({
+  peso_min_kg: 0.5,
+  peso_max_kg: 500,
+  web_pesaje_foto_habilitado: false,
+});
 
 /**
- * Límites de validación de los pesajes que aplica el servidor (D7).
+ * Límites de validación y flags de pesaje que aplica el servidor (D7 / V11).
  * Endpoint: GET /api/v1/pesajes/limites
  *
  * @returns {Promise<{ peso_min_kg: number, peso_max_kg: number,
- *   margen_futuro_captura_min: number, zona_horaria_granja: string }>}
+ *   margen_futuro_captura_min: number, zona_horaria_granja: string,
+ *   web_pesaje_foto_habilitado: boolean, movil_pesaje_ia_persistir: boolean }>}
  */
 export async function getLimitesPesaje() {
   return await apiFetch('/pesajes/limites');
@@ -133,7 +138,13 @@ export async function capturarPesoEnVivo(payload) {
  *   tiempo_registro?: string
  * }>}
  */
-export async function estimateWeightWithAI({ imageFile, animalId, corralId, persist = true }) {
+export async function estimateWeightWithAI({
+  imageFile,
+  animalId,
+  corralId,
+  persist = true,
+  tamanoMarcadorCm = 10,
+}) {
   if (!imageFile) {
     throw new Error('Se requiere un archivo de imagen para la estimación biométrica.');
   }
@@ -141,11 +152,20 @@ export async function estimateWeightWithAI({ imageFile, animalId, corralId, pers
     throw new Error('Debes seleccionar el cerdo para asociar el pesaje.');
   }
 
+  const ladoMarcador = Number(tamanoMarcadorCm);
+  if (!Number.isFinite(ladoMarcador) || ladoMarcador <= 1 || ladoMarcador > 100) {
+    throw new Error('El lado del marcador debe ser mayor que 1 y hasta 100 cm.');
+  }
+
   const formData = new FormData();
   formData.append('file', imageFile);
   formData.append('id_cerdo', animalId);
   if (corralId) formData.append('corral_id', corralId);
-  formData.append('persistir', String(persist));
+  formData.append('persistir', String(Boolean(persist)));
+  formData.append('marcador_requerido', 'true');
+  formData.append('tamano_marcador_cm', String(ladoMarcador));
+  formData.append('angulo_vista', 'cenital');
+  formData.append('fuente_captura', 'web_upload');
 
   return await apiFetch('/pesajes/vision', {
     method: 'POST',
