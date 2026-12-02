@@ -13,7 +13,11 @@ import {
 } from "lucide-react";
 import Card from "@/components/ui/Card";
 import EmptyState from "@/components/ui/EmptyState";
+import { useChartWidth } from "@/hooks/useChartWidth";
+import { getChartTickIndexes } from "@/lib/chartTicks";
 import { getCorralGMD } from "@/services/weightService";
+
+const MIN_LABEL_GAP = 82;
 
 // Metas de Ganancia Media Diaria (g/día) según referencia Porkcolombia por etapa
 const PORKCOLOMBIA_GMD_TARGETS = {
@@ -50,6 +54,7 @@ export default function WeightGMDChart({ corrales, onNavigateToIA }) {
   const [gmdData, setGmdData] = useState([]);
   const [isLoadingGMD, setIsLoadingGMD] = useState(false);
   const [hoveredIdx, setHoveredIdx] = useState(null);
+  const [chartRef, chartWidth] = useChartWidth(640);
 
   // Seleccionar por defecto el primer corral productivo (Ceba o Levante si existe)
   useEffect(() => {
@@ -176,16 +181,15 @@ export default function WeightGMDChart({ corrales, onNavigateToIA }) {
     };
   }, [chronologicalData]);
 
-  // Geometría SVG con sistema de coordenadas fijo (860 x 320)
   const chartGeometry = useMemo(() => {
     if (chronologicalData.length === 0) return null;
 
-    const width = 860;
-    const height = 310;
-    const padLeft = 68;
-    const padRight = 36;
-    const padTop = 34;
-    const padBottom = 52;
+    const width = chartWidth;
+    const height = width < 400 ? 280 : 320;
+    const padLeft = 96;
+    const padRight = 40;
+    const padTop = 38;
+    const padBottom = 64;
     const plotW = width - padLeft - padRight;
     const plotH = height - padTop - padBottom;
 
@@ -223,13 +227,15 @@ export default function WeightGMDChart({ corrales, onNavigateToIA }) {
           : null;
       const dateObj = new Date(pt.fecha);
       const shortDate = dateObj.toLocaleDateString("es-CO", {
-        day: "2-digit",
+        day: "numeric",
         month: "short",
+        timeZone: "UTC",
       });
       const fullDate = dateObj.toLocaleDateString("es-CO", {
         day: "2-digit",
         month: "long",
         year: "numeric",
+        timeZone: "UTC",
       });
 
       return {
@@ -301,18 +307,14 @@ export default function WeightGMDChart({ corrales, onNavigateToIA }) {
       areaPath,
       rangeBandPath,
       yTicks,
+      tickIndexes: getChartTickIndexes(points, MIN_LABEL_GAP, 10),
     };
-  }, [chronologicalData]);
+  }, [chronologicalData, chartWidth]);
 
-  const activePoint =
-    chartGeometry && chartGeometry.points.length > 0
-      ? chartGeometry.points[
-          hoveredIdx !== null ? hoveredIdx : chartGeometry.points.length - 1
-        ]
-      : null;
+  const activePoint = chartGeometry?.points[hoveredIdx] ?? chartGeometry?.points.at(-1);
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex min-w-0 flex-col gap-4">
       {/* 1. CABECERA Y SELECTOR DE CORRAL */}
       <div className="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
@@ -497,9 +499,9 @@ export default function WeightGMDChart({ corrales, onNavigateToIA }) {
           </div>
 
           {/* 4. LIENZO PRINCIPAL DE LA GRÁFICA INTERACTIVA */}
-          <Card className="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm">
+          <Card className="min-w-0 bg-white p-4 sm:p-5 rounded-3xl border border-slate-100 shadow-sm">
             {/* Barra de leyenda e inspección interactiva */}
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 mb-5 border-b border-slate-100">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 mb-2 border-b border-slate-100">
               <div className="flex flex-wrap items-center gap-4 text-xs">
                 <div className="flex items-center gap-2 font-bold text-slate-700">
                   <span className="w-3.5 h-3.5 rounded-full bg-blue-600 inline-block ring-4 ring-blue-100" />
@@ -547,189 +549,198 @@ export default function WeightGMDChart({ corrales, onNavigateToIA }) {
               )}
             </div>
 
-            {/* Gráfica SVG con viewBox proporcional y ejes rotulados */}
+            {/* Gráfica SVG en píxeles CSS */}
             {chartGeometry && (
-              <div className="w-full overflow-x-auto">
-                <div className="min-w-[640px]">
-                  <svg
-                    viewBox={`0 0 ${chartGeometry.width} ${chartGeometry.height}`}
-                    className="w-full h-auto select-none overflow-visible"
-                  >
-                    <defs>
-                      <linearGradient id="gmdAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#2563eb" stopOpacity="0.24" />
-                        <stop offset="85%" stopColor="#2563eb" stopOpacity="0.02" />
-                        <stop offset="100%" stopColor="#2563eb" stopOpacity="0.0" />
-                      </linearGradient>
-                    </defs>
+              <div ref={chartRef} className="w-full">
+                <svg
+                  width="100%"
+                  height={chartGeometry.height}
+                  className="block select-none"
+                  aria-label="Evolución de peso y ganancia media diaria por corral"
+                >
+                  <defs>
+                    <linearGradient id="gmdAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#2563eb" stopOpacity="0.24" />
+                      <stop offset="85%" stopColor="#2563eb" stopOpacity="0.02" />
+                      <stop offset="100%" stopColor="#2563eb" stopOpacity="0.0" />
+                    </linearGradient>
+                  </defs>
 
-                    {/* Líneas horizontales de la cuadrícula y etiquetas del Eje Y (kg) */}
-                    {chartGeometry.yTicks.map((t, i) => (
-                      <g key={i}>
+                  {/* Líneas horizontales de la cuadrícula y etiquetas del Eje Y (kg) */}
+                  {chartGeometry.yTicks.map((t, i) => (
+                    <g key={i}>
+                      <line
+                        x1={chartGeometry.padLeft - 36}
+                        y1={t.y}
+                        x2={chartGeometry.width - chartGeometry.padRight}
+                        y2={t.y}
+                        stroke="#e2e8f0"
+                        strokeDasharray={i === 0 ? "none" : "4 4"}
+                        strokeWidth={i === 0 ? "1.5" : "1"}
+                      />
+                      <text
+                        x={chartGeometry.padLeft - 43}
+                        y={t.y + 4}
+                        textAnchor="end"
+                        className="fill-slate-400 font-mono text-[11px] font-bold"
+                      >
+                        {t.value} kg
+                      </text>
+                    </g>
+                  ))}
+
+                  {/* Banda de dispersión entre el cerdo más liviano y el más pesado del corral */}
+                  {chartGeometry.rangeBandPath && (
+                    <path
+                      d={chartGeometry.rangeBandPath}
+                      fill="#3b82f6"
+                      fillOpacity="0.10"
+                    />
+                  )}
+
+                  {/* Área sombreada bajo la curva de crecimiento promedio */}
+                  {chartGeometry.areaPath && (
+                    <path d={chartGeometry.areaPath} fill="url(#gmdAreaGrad)" />
+                  )}
+
+                  {/* Línea principal de evolución de peso */}
+                  {chartGeometry.linePath && (
+                    <path
+                      d={chartGeometry.linePath}
+                      fill="none"
+                      stroke="#2563eb"
+                      strokeWidth="2.75"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  )}
+
+                  {/* Puntos interactivos, etiquetas de peso y píldoras de GMD */}
+                  {chartGeometry.points.map((pt, idx) => {
+                    const isSelected = activePoint.idx === idx;
+                    const showDate = chartGeometry.tickIndexes.has(idx);
+                    const showPills = isSelected || (showDate && Math.abs(pt.x - activePoint.x) >= MIN_LABEL_GAP);
+
+                    return (
+                      <g
+                        key={idx}
+                        className="cursor-pointer"
+                        onPointerEnter={() => setHoveredIdx(idx)}
+                        onClick={() => setHoveredIdx(idx)}
+                      >
+                        {/* Guía vertical punteada hacia el eje X */}
                         <line
-                          x1={chartGeometry.padLeft}
-                          y1={t.y}
-                          x2={chartGeometry.width - chartGeometry.padRight}
-                          y2={t.y}
-                          stroke="#e2e8f0"
-                          strokeDasharray={i === 0 ? "none" : "4 4"}
-                          strokeWidth={i === 0 ? "1.5" : "1"}
+                          x1={pt.x}
+                          y1={pt.y}
+                          x2={pt.x}
+                          y2={chartGeometry.padTop + chartGeometry.plotH}
+                          stroke={isSelected ? "#3b82f6" : "#cbd5e1"}
+                          strokeDasharray="3 3"
+                          strokeWidth={isSelected ? "1.5" : "1"}
                         />
-                        <text
-                          x={chartGeometry.padLeft - 12}
-                          y={t.y + 4}
-                          textAnchor="end"
-                          className="fill-slate-400 font-mono text-[11px] font-bold"
-                        >
-                          {t.value} kg
-                        </text>
-                      </g>
-                    ))}
 
-                    {/* Banda de dispersión entre el cerdo más liviano y el más pesado del corral */}
-                    {chartGeometry.rangeBandPath && (
-                      <path
-                        d={chartGeometry.rangeBandPath}
-                        fill="#3b82f6"
-                        fillOpacity="0.10"
-                      />
-                    )}
+                        {showDate && (
+                          <>
+                            {/* Fecha en el Eje X */}
+                            <text
+                              x={pt.x}
+                              y={chartGeometry.height - 25}
+                              textAnchor="middle"
+                              className={`font-mono text-[11px] ${
+                                isSelected
+                                  ? "fill-blue-700 font-black"
+                                  : "fill-slate-500 font-semibold"
+                              }`}
+                            >
+                              {pt.shortDate}
+                            </text>
+                            <text
+                              x={pt.x}
+                              y={chartGeometry.height - 10}
+                              textAnchor="middle"
+                              className="fill-slate-400 font-sans text-[11px] font-bold"
+                            >
+                              ({pt.totalPesajes} {pt.totalPesajes === 1 ? "toma" : "tomas"})
+                            </text>
+                          </>
+                        )}
 
-                    {/* Área sombreada bajo la curva de crecimiento promedio */}
-                    {chartGeometry.areaPath && (
-                      <path d={chartGeometry.areaPath} fill="url(#gmdAreaGrad)" />
-                    )}
-
-                    {/* Línea principal de evolución de peso */}
-                    {chartGeometry.linePath && (
-                      <path
-                        d={chartGeometry.linePath}
-                        fill="none"
-                        stroke="#2563eb"
-                        strokeWidth="3.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    )}
-
-                    {/* Puntos interactivos, etiquetas de peso y píldoras de GMD */}
-                    {chartGeometry.points.map((pt, idx) => {
-                      const isSelected =
-                        hoveredIdx === idx ||
-                        (hoveredIdx === null &&
-                          idx === chartGeometry.points.length - 1);
-
-                      return (
-                        <g
-                          key={idx}
-                          className="cursor-pointer"
-                          onMouseEnter={() => setHoveredIdx(idx)}
-                          onClick={() => setHoveredIdx(idx)}
-                        >
-                          {/* Guía vertical punteada hacia el eje X */}
-                          <line
-                            x1={pt.x}
-                            y1={pt.y}
-                            x2={pt.x}
-                            y2={chartGeometry.padTop + chartGeometry.plotH}
-                            stroke={isSelected ? "#3b82f6" : "#cbd5e1"}
-                            strokeDasharray="3 3"
-                            strokeWidth={isSelected ? "1.5" : "1"}
-                          />
-
-                          {/* Fecha en el Eje X */}
-                          <text
-                            x={pt.x}
-                            y={chartGeometry.height - 20}
-                            textAnchor="middle"
-                            className={`font-mono text-[11px] ${
-                              isSelected
-                                ? "fill-blue-700 font-black"
-                                : "fill-slate-500 font-semibold"
-                            }`}
-                          >
-                            {pt.shortDate}
-                          </text>
-                          <text
-                            x={pt.x}
-                            y={chartGeometry.height - 6}
-                            textAnchor="middle"
-                            className="fill-slate-400 font-sans text-[9px] font-bold"
-                          >
-                            ({pt.totalPesajes} {pt.totalPesajes === 1 ? "toma" : "tomas"})
-                          </text>
-
-                          {/* Etiqueta superior con el peso exacto (kg) */}
-                          <rect
-                            x={pt.x - 28}
-                            y={pt.y - 30}
-                            width="56"
-                            height="20"
-                            rx="6"
-                            fill={isSelected ? "#1e293b" : "#ffffff"}
-                            stroke={isSelected ? "#0f172a" : "#cbd5e1"}
-                            strokeWidth="1.2"
-                          />
-                          <text
-                            x={pt.x}
-                            y={pt.y - 16}
-                            textAnchor="middle"
-                            className={`font-mono text-[11px] font-black ${
-                              isSelected ? "fill-white" : "fill-slate-800"
-                            }`}
-                          >
-                            {pt.avg.toFixed(1)} kg
-                          </text>
-
-                          {/* Píldora de GMD debajo del nodo (si existe tasa respecto al corte previo) */}
-                          {pt.gmdGrams !== null && pt.gmdGrams > 0 && (
-                            <g>
-                              <rect
-                                x={pt.x - 29}
-                                y={pt.y + 10}
-                                width="58"
-                                height="17"
-                                rx="8"
-                                fill="#ecfdf5"
-                                stroke="#6ee7b7"
-                                strokeWidth="1"
-                              />
-                              <text
-                                x={pt.x}
-                                y={pt.y + 21}
-                                textAnchor="middle"
-                                className="fill-emerald-700 font-mono text-[9.5px] font-black"
-                              >
-                                +{pt.gmdGrams} g/d
-                              </text>
-                            </g>
-                          )}
-
-                          {/* Halo exterior si está activo */}
-                          {isSelected && (
-                            <circle
-                              cx={pt.x}
-                              cy={pt.y}
-                              r="11"
-                              fill="#3b82f6"
-                              fillOpacity="0.2"
+                        {showPills && (
+                          <>
+                            {/* Etiqueta superior con el peso exacto (kg) */}
+                            <rect
+                              x={pt.x - 36}
+                              y={pt.y - 34}
+                              width="72"
+                              height="23"
+                              rx="6"
+                              fill={isSelected ? "#1e293b" : "#ffffff"}
+                              stroke={isSelected ? "#0f172a" : "#cbd5e1"}
+                              strokeWidth="1.2"
                             />
-                          )}
+                            <text
+                              x={pt.x}
+                              y={pt.y - 22}
+                              dominantBaseline="central"
+                              textAnchor="middle"
+                              className={`font-mono text-[11px] font-black ${
+                                isSelected ? "fill-white" : "fill-slate-800"
+                              }`}
+                            >
+                              {pt.avg.toFixed(1)} kg
+                            </text>
 
-                          {/* Círculo del punto de medición */}
+                            {/* Píldora de GMD debajo del nodo (si existe tasa respecto al corte previo) */}
+                            {pt.gmdGrams !== null && pt.gmdGrams > 0 && (
+                              <g>
+                                <rect
+                                  x={pt.x - 36}
+                                  y={pt.y + 9}
+                                  width="72"
+                                  height="23"
+                                  rx="8"
+                                  fill="#ecfdf5"
+                                  stroke="#6ee7b7"
+                                  strokeWidth="1"
+                                />
+                                <text
+                                  x={pt.x}
+                                  y={pt.y + 21}
+                                  dominantBaseline="central"
+                                  textAnchor="middle"
+                                  className="fill-emerald-700 font-mono text-[11px] font-black"
+                                >
+                                  +{pt.gmdGrams} g/d
+                                </text>
+                              </g>
+                            )}
+                          </>
+                        )}
+
+                        {/* Halo exterior si está activo */}
+                        {isSelected && (
                           <circle
                             cx={pt.x}
                             cy={pt.y}
-                            r={isSelected ? "6.5" : "5"}
-                            fill={isSelected ? "#1d4ed8" : "#3b82f6"}
-                            stroke="#ffffff"
-                            strokeWidth="2.5"
+                            r="11"
+                            fill="#3b82f6"
+                            fillOpacity="0.2"
                           />
-                        </g>
-                      );
-                    })}
-                  </svg>
-                </div>
+                        )}
+
+                        {/* Círculo del punto de medición */}
+                        <circle
+                          cx={pt.x}
+                          cy={pt.y}
+                          r={isSelected ? "5.5" : "4.5"}
+                          fill={isSelected ? "#1d4ed8" : "#3b82f6"}
+                          stroke="#ffffff"
+                          strokeWidth="2.5"
+                        />
+                      </g>
+                    );
+                  })}
+                </svg>
               </div>
             )}
 
@@ -747,9 +758,7 @@ export default function WeightGMDChart({ corrales, onNavigateToIA }) {
 
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
                 {chartGeometry?.points.map((pt, i) => {
-                  const isSelected =
-                    hoveredIdx === i ||
-                    (hoveredIdx === null && i === chartGeometry.points.length - 1);
+                  const isSelected = activePoint.idx === i;
 
                   return (
                     <div

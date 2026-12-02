@@ -3,6 +3,8 @@
 import React, { useState, useMemo } from "react";
 import Card from "@/components/ui/Card";
 import Table from "@/components/ui/Table";
+import { useChartWidth } from "@/hooks/useChartWidth";
+import { getChartTickIndexes } from "@/lib/chartTicks";
 import {
   Bell,
   ShieldCheck,
@@ -11,8 +13,16 @@ import {
   TrendingUp,
   PieChart,
   CheckCircle2,
-  Calendar,
 } from "lucide-react";
+
+const DAY_MS = 86_400_000;
+const TOOLTIP_WIDTH = 180;
+const shortDateFormatter = new Intl.DateTimeFormat("es-CO", {
+  day: "numeric",
+  month: "short",
+  timeZone: "UTC",
+});
+const fullDateFormatter = new Intl.DateTimeFormat("es-CO", { dateStyle: "long", timeZone: "UTC" });
 
 const STAGE_META = {
   engorde: { label: "Engorde / Ceba", color: "#10b981", bg: "bg-emerald-500", lightBg: "bg-emerald-50 text-emerald-700 border-emerald-200" },
@@ -39,18 +49,11 @@ function getTargetGmdByStage(tipo = "") {
   return { gmdIdealKg: 0.68, label: "Meta Consolidada (680 g/d)" };
 }
 
-function formatShortDate(iso) {
-  if (!iso) return "--";
-  try {
-    const d = new Date(iso);
-    return d.toLocaleDateString("es-CO", {
-      day: "2-digit",
-      month: "short",
-      timeZone: "UTC",
-    });
-  } catch {
-    return String(iso).slice(0, 10);
-  }
+function formatShortDate(date) {
+  return shortDateFormatter.formatToParts(date)
+    .filter(({ type }) => type === "day" || type === "month")
+    .map(({ value }) => value)
+    .join(" ");
 }
 
 export default function ReportsDashboard({
@@ -67,6 +70,7 @@ export default function ReportsDashboard({
 }) {
   const [hoveredPointIdx, setHoveredPointIdx] = useState(null);
   const [hoveredStageKey, setHoveredStageKey] = useState(null);
+  const [chartRef, chartWidth] = useChartWidth(440);
 
   // Corral activo para la gráfica de Crecimiento Global
   const selectedCorralObj = useMemo(
@@ -74,17 +78,7 @@ export default function ReportsDashboard({
     [corrales, selectedBatch]
   );
 
-  const activeSeriesRaw = useMemo(() => {
-    if (selectedBatch !== "todos" && corralGrowthById[selectedBatch]?.length > 0) {
-      return corralGrowthById[selectedBatch];
-    }
-    if (globalGrowthSeries.length > 0) {
-      return globalGrowthSeries;
-    }
-    // Fallback al primer corral con datos si el consolidado está vacío
-    const firstWithData = Object.values(corralGrowthById).find((arr) => arr && arr.length > 0);
-    return firstWithData || [];
-  }, [selectedBatch, corralGrowthById, globalGrowthSeries]);
+  const activeSeriesRaw = selectedBatch === "todos" ? globalGrowthSeries : corralGrowthById[selectedBatch];
 
   const targetMeta = useMemo(
     () => getTargetGmdByStage(selectedCorralObj?.fase || selectedCorralObj?.tipo || "consolidado"),
@@ -95,21 +89,21 @@ export default function ReportsDashboard({
   const growthChart = useMemo(() => {
     if (!activeSeriesRaw || activeSeriesRaw.length === 0) return null;
 
-    const firstDateMs = new Date(activeSeriesRaw[0].fecha).getTime();
+    const firstDateMs = Date.parse(activeSeriesRaw[0].fecha);
     const initialWeight = Number(activeSeriesRaw[0].peso_promedio_kg) || 0;
 
-    const enriched = activeSeriesRaw.map((pt, idx) => {
-      const currMs = new Date(pt.fecha).getTime();
-      const elapsedDays = Math.max(0, (currMs - firstDateMs) / (1000 * 60 * 60 * 24));
+    const enriched = activeSeriesRaw.map((pt) => {
+      const date = Date.parse(pt.fecha);
+      const elapsedDays = (date - firstDateMs) / DAY_MS;
       const realKg = Number(pt.peso_promedio_kg) || 0;
       const idealKg = Number((initialWeight + elapsedDays * targetMeta.gmdIdealKg).toFixed(2));
       const diffKg = Number((realKg - idealKg).toFixed(2));
 
       return {
         ...pt,
-        idx,
-        shortDate: formatShortDate(pt.fecha),
-        elapsedDays: Math.round(elapsedDays),
+        date,
+        shortDate: formatShortDate(date),
+        elapsedDays,
         realKg,
         idealKg,
         diffKg,
@@ -125,20 +119,18 @@ export default function ReportsDashboard({
     const yMax = Math.ceil(rawMax + span * 0.25);
     const yRange = Math.max(yMax - yMin, 1);
 
-    const width = 620;
-    const height = 215;
-    const padLeft = 48;
-    const padRight = 24;
-    const padTop = 26;
-    const padBottom = 36;
+    const width = chartWidth;
+    const height = 224;
+    const padLeft = 56;
+    const padRight = 26;
+    const padTop = 35;
+    const padBottom = 29;
     const plotW = width - padLeft - padRight;
     const plotH = height - padTop - padBottom;
+    const totalDays = enriched[enriched.length - 1].elapsedDays;
 
-    const points = enriched.map((p, i) => {
-      const x =
-        enriched.length === 1
-          ? padLeft + plotW / 2
-          : padLeft + (i / (enriched.length - 1)) * plotW;
+    const points = enriched.map((p) => {
+      const x = padLeft + (totalDays > 0 ? p.elapsedDays / totalDays : 0.5) * plotW;
       const yReal = padTop + plotH - ((p.realKg - yMin) / yRange) * plotH;
       const yIdeal = padTop + plotH - ((p.idealKg - yMin) / yRange) * plotH;
       return {
@@ -165,9 +157,8 @@ export default function ReportsDashboard({
     const firstPt = points[0];
     const lastPt = points[points.length - 1];
     const totalGainReal = Number((lastPt.realKg - firstPt.realKg).toFixed(2));
-    const totalDays = Math.max(1, lastPt.elapsedDays);
     const avgGmdRealKg =
-      points.length > 1 ? Number((totalGainReal / totalDays).toFixed(3)) : lastPt.gmdKg || 0;
+      totalDays > 0 ? totalGainReal / totalDays : lastPt.gmdKg || 0;
 
     return {
       width,
@@ -175,28 +166,32 @@ export default function ReportsDashboard({
       padLeft,
       padRight,
       padTop,
-      padBottom,
-      plotW,
       plotH,
       points,
       realPolyline,
       idealPolyline,
       realArea,
       yTicks,
-      firstPt,
       lastPt,
       totalGainReal,
       avgGmdRealKg,
+      tickIndexes: getChartTickIndexes(points, 57, 7),
     };
-  }, [activeSeriesRaw, targetMeta]);
+  }, [activeSeriesRaw, targetMeta, chartWidth]);
 
-  const activePoint = useMemo(() => {
-    if (!growthChart || growthChart.points.length === 0) return null;
-    if (hoveredPointIdx !== null && growthChart.points[hoveredPointIdx]) {
-      return growthChart.points[hoveredPointIdx];
+  const activePoint = growthChart?.points[hoveredPointIdx];
+
+  function inspectGrowthPoint(event) {
+    if (event.key === "Escape") {
+      setHoveredPointIdx(null);
+      return;
     }
-    return growthChart.points[growthChart.points.length - 1];
-  }, [growthChart, hoveredPointIdx]);
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const last = growthChart.points.length - 1;
+    const next = (hoveredPointIdx ?? last) + (event.key === "ArrowLeft" ? -1 : 1);
+    setHoveredPointIdx(Math.max(0, Math.min(last, next)));
+  }
 
   // Construir segmentos reales del Donut para Distribución del Plantel
   const donutData = useMemo(() => {
@@ -314,7 +309,9 @@ export default function ReportsDashboard({
                   Crecimiento Global
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Curva de crecimiento real vs. proyección zootécnica ideal
+                  {selectedBatch === "todos"
+                    ? "Promedio ponderado con el último peso disponible de cada corral productivo"
+                    : "Curva de crecimiento real vs. proyección zootécnica ideal"}
                 </p>
               </div>
 
@@ -344,7 +341,7 @@ export default function ReportsDashboard({
             </div>
 
             {!growthChart ? (
-              <div className="h-64 flex flex-col items-center justify-center text-slate-400 text-xs text-center p-4">
+              <div className="h-56 flex flex-col items-center justify-center text-slate-400 text-xs text-center p-4">
                 <TrendingUp className="w-10 h-10 text-slate-200 mb-2" />
                 <p className="font-bold text-slate-600">Sin lecturas de peso registradas</p>
                 <p className="text-slate-400 mt-0.5">
@@ -359,12 +356,12 @@ export default function ReportsDashboard({
                     <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
                       Peso Prom. Actual
                     </span>
-                    <div className="flex items-baseline gap-1.5 mt-0.5">
+                    <div className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5">
                       <span className="text-base font-black text-slate-900">
                         {growthChart.lastPt.realKg.toFixed(1)} kg
                       </span>
                       <span className="text-[11px] font-bold text-blue-600">
-                        +{growthChart.totalGainReal.toFixed(1)} kg
+                        {growthChart.totalGainReal >= 0 ? "+" : ""}{growthChart.totalGainReal.toFixed(1)} kg
                       </span>
                     </div>
                   </div>
@@ -373,7 +370,7 @@ export default function ReportsDashboard({
                     <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
                       Proyección Ideal
                     </span>
-                    <div className="flex items-baseline gap-1.5 mt-0.5">
+                    <div className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5">
                       <span className="text-base font-black text-slate-700">
                         {growthChart.lastPt.idealKg.toFixed(1)} kg
                       </span>
@@ -387,7 +384,7 @@ export default function ReportsDashboard({
                     <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 block">
                       Balance vs. Meta
                     </span>
-                    <div className="flex items-baseline gap-1.5 mt-0.5">
+                    <div className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5">
                       <span
                         className={`text-base font-black ${
                           growthChart.lastPt.diffKg >= 0 ? "text-emerald-700" : "text-amber-600"
@@ -403,196 +400,175 @@ export default function ReportsDashboard({
                   </div>
                 </div>
 
-                {/* Lienzo SVG Proporcional con Ejes y Puntos Interactivos */}
-                <div className="w-full bg-slate-50/50 border border-slate-100 rounded-2xl p-2">
-                  <svg
-                    className="w-full h-52 overflow-visible"
-                    viewBox={`0 0 ${growthChart.width} ${growthChart.height}`}
-                  >
-                    <defs>
-                      <linearGradient id="globalRealGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.22" />
-                        <stop offset="100%" stopColor="#3b82f6" stopOpacity="0.0" />
-                      </linearGradient>
-                    </defs>
+                <div className="rounded-2xl bg-slate-50/60 ring-1 ring-inset ring-slate-100">
+                  <div ref={chartRef} className="relative w-full">
+                    <svg
+                      width="100%"
+                      height={growthChart.height}
+                      className="block select-none rounded-2xl focus-visible:outline-2 focus-visible:outline-blue-500"
+                      tabIndex={0}
+                      aria-label="Crecimiento real y proyección ideal. Usa las flechas para explorar los cortes."
+                      onFocus={() => setHoveredPointIdx(growthChart.points.length - 1)}
+                      onBlur={() => setHoveredPointIdx(null)}
+                      onKeyDown={inspectGrowthPoint}
+                      onPointerLeave={() => setHoveredPointIdx(null)}
+                    >
+                      <defs>
+                        <linearGradient id="globalRealGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.22" />
+                          <stop offset="100%" stopColor="#3b82f6" stopOpacity="0.02" />
+                        </linearGradient>
+                      </defs>
 
-                    {/* Líneas guía horizontales y escala Y (kg) */}
-                    {growthChart.yTicks.map((t, idx) => (
-                      <g key={idx}>
-                        <line
-                          x1={growthChart.padLeft}
-                          y1={t.y}
-                          x2={growthChart.width - growthChart.padRight}
-                          y2={t.y}
-                          stroke="#e2e8f0"
-                          strokeDasharray={idx === 0 ? "none" : "4 4"}
-                          strokeWidth="1"
-                        />
-                        <text
-                          x={growthChart.padLeft - 6}
-                          y={t.y + 3}
-                          textAnchor="end"
-                          className="fill-slate-400 text-[9px] font-mono font-semibold"
-                        >
-                          {t.value}kg
-                        </text>
-                      </g>
-                    ))}
-
-                    {/* Área sombreada bajo la curva Real */}
-                    {growthChart.realArea && (
-                      <polygon points={growthChart.realArea} fill="url(#globalRealGrad)" />
-                    )}
-
-                    {/* Línea Ideal (Verde Punteada) */}
-                    <polyline
-                      points={growthChart.idealPolyline}
-                      fill="none"
-                      stroke="#10b981"
-                      strokeWidth="2.5"
-                      strokeDasharray="6 4"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-
-                    {/* Línea Real (Azul Sólida) */}
-                    <polyline
-                      points={growthChart.realPolyline}
-                      fill="none"
-                      stroke="#2563eb"
-                      strokeWidth="3.2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-
-                    {/* Nodos y etiquetas por fecha de control */}
-                    {growthChart.points.map((pt, idx) => {
-                      const isSelected = activePoint?.idx === idx;
-                      return (
-                        <g
-                          key={idx}
-                          className="cursor-pointer"
-                          onMouseEnter={() => setHoveredPointIdx(idx)}
-                          onClick={() => setHoveredPointIdx(idx)}
-                        >
-                          {/* Guía vertical al seleccionar */}
-                          {isSelected && (
-                            <line
-                              x1={pt.x}
-                              y1={growthChart.padTop}
-                              x2={pt.x}
-                              y2={growthChart.padTop + growthChart.plotH}
-                              stroke="#93c5fd"
-                              strokeDasharray="3 3"
-                              strokeWidth="1.5"
-                            />
-                          )}
-
-                          {/* Punto Ideal */}
-                          <circle
-                            cx={pt.x}
-                            cy={pt.yIdeal}
-                            r={isSelected ? "4.5" : "3"}
-                            fill="#ffffff"
-                            stroke="#10b981"
-                            strokeWidth="2"
-                          />
-
-                          {/* Punto Real */}
-                          <circle
-                            cx={pt.x}
-                            cy={pt.yReal}
-                            r={isSelected ? "6.5" : "4.5"}
-                            fill={isSelected ? "#1d4ed8" : "#3b82f6"}
-                            stroke="#ffffff"
-                            strokeWidth="2"
-                          />
-
-                          {/* Etiqueta de peso real sobre el nodo */}
-                          <rect
-                            x={pt.x - 22}
-                            y={pt.yReal - 22}
-                            width="44"
-                            height="15"
-                            rx="4"
-                            fill={isSelected ? "#1e293b" : "#ffffff"}
-                            stroke={isSelected ? "#1e293b" : "#cbd5e1"}
-                            strokeWidth="1"
+                      {growthChart.yTicks.map((tick, idx) => (
+                        <g key={idx}>
+                          <line
+                            x1={growthChart.padLeft}
+                            y1={tick.y}
+                            x2={growthChart.width - growthChart.padRight}
+                            y2={tick.y}
+                            stroke="#e2e8f0"
+                            strokeDasharray={idx === 0 ? undefined : "4 4"}
                           />
                           <text
-                            x={pt.x}
-                            y={pt.yReal - 11.5}
-                            textAnchor="middle"
-                            className={`text-[9px] font-bold ${
-                              isSelected ? "fill-white" : "fill-slate-700"
-                            }`}
+                            x={growthChart.padLeft - 6}
+                            y={tick.y + 4}
+                            textAnchor="end"
+                            className="fill-slate-500 text-[11px] font-semibold"
                           >
-                            {pt.realKg.toFixed(1)}kg
+                            {tick.value} kg
                           </text>
-
-                          {/* Fecha en el Eje X */}
-                          <text
-                            x={pt.x}
-                            y={growthChart.padTop + growthChart.plotH + 16}
-                            textAnchor="middle"
-                            className={`text-[10px] font-bold ${
-                              isSelected ? "fill-blue-600" : "fill-slate-500"
-                            }`}
-                          >
-                            {pt.shortDate}
-                          </text>
-                          <text
-                            x={pt.x}
-                            y={growthChart.padTop + growthChart.plotH + 27}
-                            textAnchor="middle"
-                            className="fill-slate-400 text-[8px] font-semibold"
-                          >
-                            Día {pt.elapsedDays}
-                          </text>
-
-                          {/* Área táctil amplia para facilitar el hover */}
-                          <rect
-                            x={pt.x - 24}
-                            y={growthChart.padTop}
-                            width="48"
-                            height={growthChart.plotH}
-                            fill="transparent"
-                          />
                         </g>
-                      );
-                    })}
-                  </svg>
+                      ))}
+
+                      {growthChart.realArea && (
+                        <polygon points={growthChart.realArea} fill="url(#globalRealGrad)" />
+                      )}
+                      <polyline
+                        points={growthChart.idealPolyline}
+                        fill="none"
+                        stroke="#10b981"
+                        strokeWidth="2.5"
+                        strokeDasharray="5 5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      <polyline
+                        points={growthChart.realPolyline}
+                        fill="none"
+                        stroke="#2563eb"
+                        strokeWidth="2.75"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+
+                      {activePoint && (
+                        <line
+                          x1={activePoint.x}
+                          x2={activePoint.x}
+                          y1={growthChart.padTop}
+                          y2={growthChart.padTop + growthChart.plotH}
+                          stroke="#93c5fd"
+                          strokeDasharray="3 3"
+                        />
+                      )}
+
+                      {growthChart.points.map((point, idx) => {
+                        const isLatest = point === growthChart.lastPt;
+                        const isActive = point === activePoint;
+                        const previous = growthChart.points[idx - 1];
+                        const next = growthChart.points[idx + 1];
+                        const hitLeft = previous ? (previous.x + point.x) / 2 : point.x - 22;
+                        const hitRight = next ? (point.x + next.x) / 2 : point.x + 22;
+                        const labelX = Math.min(point.x, growthChart.width - 39);
+
+                        return (
+                          <g key={point.fecha}>
+                            {(isActive || isLatest) && (
+                              <circle cx={point.x} cy={point.yIdeal} r="4" fill="#fff" stroke="#10b981" strokeWidth="2" />
+                            )}
+                            <circle
+                              cx={point.x}
+                              cy={point.yReal}
+                              r={isActive || isLatest ? 5.5 : 3}
+                              fill={isActive || isLatest ? "#1d4ed8" : "#3b82f6"}
+                              stroke="#fff"
+                              strokeWidth={isActive || isLatest ? 2 : 1}
+                            />
+                            {isLatest && !activePoint && (
+                              <g>
+                                <rect x={labelX - 34} y={point.yReal - 32} width="68" height="23" rx="6" fill="#1e293b" />
+                                <text x={labelX} y={point.yReal - 20} textAnchor="middle" dominantBaseline="central" className="fill-white text-[11px] font-bold">
+                                  {point.realKg.toFixed(1)} kg
+                                </text>
+                              </g>
+                            )}
+                            {growthChart.tickIndexes.has(idx) && (
+                              <text
+                                x={point.x}
+                                y={growthChart.height - 10}
+                                textAnchor="middle"
+                                className="fill-slate-600 text-[11px] font-semibold"
+                              >
+                                {point.shortDate}
+                              </text>
+                            )}
+                            <rect
+                              x={hitLeft}
+                              y={0}
+                              width={hitRight - hitLeft}
+                              height={growthChart.height}
+                              fill="transparent"
+                              className="cursor-pointer"
+                              onPointerEnter={() => setHoveredPointIdx(idx)}
+                              onClick={() => setHoveredPointIdx(idx)}
+                            />
+                          </g>
+                        );
+                      })}
+                    </svg>
+
+                    {activePoint && (
+                      <div
+                        role="status"
+                        className={`pointer-events-none absolute z-10 rounded-xl bg-slate-900 px-3 py-2 text-[11px] text-white shadow-lg ${
+                          activePoint.yReal >= 96 ? "-translate-y-full" : ""
+                        }`}
+                        style={{
+                          width: TOOLTIP_WIDTH,
+                          left: Math.max(4, Math.min(activePoint.x - TOOLTIP_WIDTH / 2, growthChart.width - TOOLTIP_WIDTH - 4)),
+                          top: activePoint.yReal + (activePoint.yReal >= 96 ? -9 : 9),
+                        }}
+                      >
+                        <p className="font-semibold">{fullDateFormatter.format(activePoint.date)}</p>
+                        <p className="mt-0.5 text-slate-100">
+                          Real <strong>{activePoint.realKg.toFixed(1)} kg</strong>
+                          <span className="ml-2 text-emerald-300">Ideal <strong>{activePoint.idealKg.toFixed(1)} kg</strong></span>
+                        </p>
+                        <p className="mt-0.5 text-slate-300">
+                          {selectedBatch === "todos"
+                            ? `${activePoint.corrales_con_datos} ${activePoint.corrales_con_datos === 1 ? "corral" : "corrales"}`
+                            : `${activePoint.total_pesajes} ${activePoint.total_pesajes === 1 ? "lectura" : "lecturas"}`}
+                          {activePoint.gmdKg !== null && ` · ${Math.round(activePoint.gmdKg * 1000)} g/día`}
+                        </p>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </>
             )}
           </div>
 
-          {/* Barra inferior interactiva y leyenda */}
-          {growthChart && activePoint && (
-            <div className="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="flex items-center gap-3">
-                <span className="flex items-center gap-1.5 font-bold text-slate-600">
-                  <span className="w-3 h-3 rounded-full bg-blue-600 inline-block"></span>
-                  Real ({activePoint.realKg.toFixed(1)} kg)
-                </span>
-                <span className="flex items-center gap-1.5 font-bold text-slate-600">
-                  <span className="w-3 h-1 bg-emerald-500 inline-block rounded-full"></span>
-                  Ideal ({activePoint.idealKg.toFixed(1)} kg)
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200/70 text-[11px]">
-                <Calendar className="w-3.5 h-3.5 text-blue-500" />
-                <span className="font-bold text-slate-700">{activePoint.shortDate}:</span>
-                <span className="text-slate-600">
-                  {activePoint.total_pesajes || 1} lecturas
-                </span>
-                {activePoint.gmdKg !== null && (
-                  <span className="font-bold text-emerald-600">
-                    • +{Math.round(activePoint.gmdKg * 1000)} g/día
-                  </span>
-                )}
-              </div>
+          {growthChart && (
+            <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-3 text-xs font-bold text-slate-600">
+              <span className="flex items-center gap-1.5">
+                <span className="h-3 w-3 rounded-full bg-blue-600" />
+                Peso real
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="w-4 border-t-2 border-dashed border-emerald-500" />
+                Proyección ideal
+              </span>
             </div>
           )}
         </Card>
